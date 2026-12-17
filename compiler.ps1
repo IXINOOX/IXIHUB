@@ -2,7 +2,7 @@
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 $fw = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
-$refs = "$fw\WPF\PresentationFramework.dll", "$fw\WPF\PresentationCore.dll", "$fw\WPF\WindowsBase.dll", "$fw\WPF\UIAutomationTypes.dll", "$fw\System.Xaml.dll", "$fw\System.Management.dll", "$fw\Microsoft.CSharp.dll" | ForEach-Object { "/r:$_" }
-& "$fw\csc.exe" /nologo /codepage:65001 /optimize /target:winexe /win32manifest:src\IXIHUB.manifest /win32icon:src\IXIHUB.ico /resource:src\Theme.xaml,Theme.xaml /resource:src\IXIHUB.ico,IXIHUB.ico /out:IXIHUB.exe $refs src\Coeur.cs src\Memoire.cs src\Outils.cs src\Interface.cs src\Pages.cs src\Latence.cs src\Credits.cs src\Animations.cs src\Sons.cs src\Discord.cs src\Jeu.cs src\Surveillance.cs src\Ecran.cs src\Fichiers.cs src\Auto.cs src\Bilan.cs
+$refs = "$fw\WPF\PresentationFramework.dll", "$fw\WPF\PresentationCore.dll", "$fw\WPF\WindowsBase.dll", "$fw\WPF\UIAutomationTypes.dll", "$fw\System.Xaml.dll", "$fw\System.Management.dll", "$fw\Microsoft.CSharp.dll", "$fw\System.Windows.Forms.dll", "$fw\System.Drawing.dll", "$fw\System.Web.Extensions.dll" | ForEach-Object { "/r:$_" }
+& "$fw\csc.exe" /nologo /codepage:65001 /optimize /target:winexe /win32manifest:src\IXIHUB.manifest /win32icon:src\IXIHUB.ico /resource:src\Theme.xaml,Theme.xaml /resource:src\IXIHUB.ico,IXIHUB.ico /out:IXIHUB.exe $refs src\Coeur.cs src\Memoire.cs src\Outils.cs src\Interface.cs src\Pages.cs src\Latence.cs src\Credits.cs src\Animations.cs src\Sons.cs src\Discord.cs src\Jeu.cs src\Surveillance.cs src\Ecran.cs src\Fichiers.cs src\Auto.cs src\Bilan.cs src\Reglages.cs src\Maj.cs src\Barre.cs
 if ($LASTEXITCODE -ne 0) { throw 'La compilation a échoué.' }
 'IXIHUB.exe est prêt.'

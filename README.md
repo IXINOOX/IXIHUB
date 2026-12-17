@@ -33,6 +33,12 @@ Testé sur un seul PC, sous Windows 11 64 bits.
 
 **Sécurité** : vérifie les protections de Windows et les traces d'infection courantes. Cela ne remplace pas un antivirus.
 
+**Paramètres** (nouveau en 3.0)
+- **Mises à jour** : IXIHUB regarde ici s'il existe une nouvelle version et propose de l'installer. Le fichier est vérifié (empreinte SHA-256 et numéro de version) avant de remplacer l'ancien.
+- **Icône près de l'horloge** : température de la carte graphique, état d'Internet et session de jeu, sans ouvrir IXIHUB.
+- **Raccourci Ctrl+Alt+J** : démarre ou termine la session de jeu.
+- **Couleurs** : vert, rouge potion, violet ou bleu.
+
 ![Page Surveillance](captures/surveillance.png)
 
 ## À savoir avant de l'utiliser
@@ -41,9 +47,9 @@ Testé sur un seul PC, sous Windows 11 64 bits.
 - Les réglages gardent ta valeur d'origine : « Tout annuler », dans la page Optimiser, la remet.
 - IXIHUB ne coupe ni l'antivirus ni les mises à jour de sécurité.
 - Les gains dépendent du PC. Aucun réglage ne promet « +50 FPS ».
-- IXIHUB n'envoie aucune donnée sur toi. Le diagnostic et la surveillance contactent des serveurs publics (Cloudflare, Google, Quad9, OVH, Hetzner, Microsoft) pour mesurer la connexion.
+- IXIHUB n'envoie aucune donnée sur toi. Le diagnostic et la surveillance contactent des serveurs publics (Cloudflare, Google, Quad9, OVH, Hetzner, Microsoft) pour mesurer la connexion. La recherche de mise à jour contacte GitHub ; elle se coupe dans Paramètres.
 
-**Pour le supprimer** : coupe « Session automatique », « Surveiller la connexion » et « Garder le minuteur précis » s'ils sont actifs, annule les réglages que tu ne veux pas garder, puis supprime `IXIHUB.exe`.
+**Pour le supprimer** : coupe « Session automatique », « Surveiller la connexion », « Garder le minuteur précis » et « Icône près de l'horloge » s'ils sont actifs, annule les réglages que tu ne veux pas garder, puis supprime `IXIHUB.exe`.
 
 ## Compiler soi-même
 
