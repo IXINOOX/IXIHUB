@@ -16,12 +16,19 @@ namespace IXIHUB
     // Préférences de l'appli elle-même.
     public static class Prefs
     {
-        const string Key = @"Software\IXIHUB";
-        public static bool Sound
-        {
-            get { using (var k = Registry.CurrentUser.OpenSubKey(Key)) return k == null || Convert.ToInt32(k.GetValue("Son", 1)) != 0; }
-            set { using (var k = Registry.CurrentUser.CreateSubKey(Key)) k.SetValue("Son", value ? 1 : 0); }
-        }
+        public static string Key = @"Software\IXIHUB";      // modifiable pour les tests
+        public static bool Sound { get { return Flag("Son", true); } set { SetFlag("Son", value); } }
+        public static bool UpdateCheck { get { return Flag("MajAuto", true); } set { SetFlag("MajAuto", value); } }
+        public static bool Hotkey { get { return Flag("Raccourci", true); } set { SetFlag("Raccourci", value); } }
+        public static int Color { get { return Math.Max(0, Math.Min(Palette.Names.Length - 1, Int("Couleur", 0))); } set { SetInt("Couleur", value); } }
+
+        public static bool Exists { get { using (var k = Registry.CurrentUser.OpenSubKey(Key)) return k != null; } }
+        public static int Int(string name, int def) { using (var k = Registry.CurrentUser.OpenSubKey(Key)) { try { return k == null ? def : Convert.ToInt32(k.GetValue(name, def)); } catch (FormatException) { return def; } } }
+        public static void SetInt(string name, int value) { using (var k = Registry.CurrentUser.CreateSubKey(Key)) k.SetValue(name, value); }
+        public static string Text(string name) { using (var k = Registry.CurrentUser.OpenSubKey(Key)) return k == null ? null : k.GetValue(name) as string; }
+        public static void SetText(string name, string value) { using (var k = Registry.CurrentUser.CreateSubKey(Key)) k.SetValue(name, value); }
+        static bool Flag(string name, bool def) { return Int(name, def ? 1 : 0) != 0; }
+        static void SetFlag(string name, bool on) { SetInt(name, on ? 1 : 0); }
     }
 
     public class GameApp { public string Name, Title; public bool Open, Chosen; }

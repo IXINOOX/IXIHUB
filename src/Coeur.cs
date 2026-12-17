@@ -1,4 +1,4 @@
-// IXIHUB - diagnostic et optimisation de la connexion (Windows, .NET Framework 4)
+﻿// IXIHUB - diagnostic et optimisation de la connexion (Windows, .NET Framework 4)
 // L'appli tourne sans droits administrateur. Seule l'application d'un réglage
 // relance l'exe avec élévation (invite UAC), après sauvegarde de l'état d'origine.
 using System;
@@ -16,7 +16,7 @@ using System.Threading.Tasks;
 using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("IXIHUB")]
-[assembly: System.Reflection.AssemblyVersion("2.7.0.0")]
+[assembly: System.Reflection.AssemblyVersion("3.0.0.0")]
 
 namespace IXIHUB
 {

@@ -1,4 +1,4 @@
-// Page Crédits et updates.
+﻿// Page Crédits et updates.
 using System.Windows;
 
 namespace IXIHUB
@@ -14,9 +14,8 @@ namespace IXIHUB
             Item("", "optimizerDuck", "Le style de l'interface et l'idée de réunir les réglages de Windows au même endroit.", null);
             Item("", "RAMMap, de Microsoft Sysinternals", "La page Mémoire, pour vider le cache de la mémoire vive.", null);
             Item("", "SetTimerResolution et MeasureSleep", "La page Latence, pour régler et mesurer le minuteur de Windows.", null);
-            Section("Dernière update");
-            Item("\uE7FC", "Session de jeu automatique", "Démarre quand tu lances un jeu, se termine quand tu le quittes.", "Nouveau");
-            Item("\uE9D5", "Bilan du PC", "Sur l'accueil, la liste de ce qui reste à régler.", "Nouveau");
+            Section("Dernière update : " + Updater.Mine.ToString(2));
+            foreach (var n in News.Items) Item(n[0], n[1], n[2], "Nouveau");
             Body.Children.Add(Ui.At(Ui.T("Me contacter sur Discord : ixi9545", 12, "Soft"), 2, 10, 0, 0));
         }
 

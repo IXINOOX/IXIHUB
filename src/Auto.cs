@@ -49,14 +49,23 @@ namespace IXIHUB
 
         public void Stop()
         {
-            using (var k = Registry.CurrentUser.OpenSubKey(RunKey, true)) if (k != null) k.DeleteValue(runName, false);
-            using (var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run", true)) if (k != null) k.DeleteValue(runName, false);
+            Forget();
             EventWaitHandle stop;
             if (EventWaitHandle.TryOpenExisting(stopName, out stop)) using (stop) stop.Set();
             for (int i = 0; i < 150 && Running; i++) Thread.Sleep(100);
         }
 
-        public int Loop(int ms, Action begin, Action turn, Action end)
+        // Ne se relance plus avec Windows.
+        public void Forget()
+        {
+            using (var k = Registry.CurrentUser.OpenSubKey(RunKey, true)) if (k != null) k.DeleteValue(runName, false);
+            using (var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run", true)) if (k != null) k.DeleteValue(runName, false);
+        }
+
+        public bool PointsTo(string exe) { return Updater.RunPointsTo(runName, exe); }
+
+        // Garde la place pendant tout body : un second exemplaire s'arrête aussitôt.
+        public int Own(Func<EventWaitHandle, int> body)
         {
             using (var stop = new EventWaitHandle(false, EventResetMode.AutoReset, stopName))
             using (var mutex = new Mutex(false, mutexName))
@@ -65,12 +74,21 @@ namespace IXIHUB
                 try { mine = mutex.WaitOne(0); } catch (AbandonedMutexException) { mine = true; }
                 if (!mine) return 0;
                 stop.Reset();
+                int r = body(stop);
+                mutex.ReleaseMutex();
+                return r;
+            }
+        }
+
+        public int Loop(int ms, Action begin, Action turn, Action end)
+        {
+            return Own(stop =>
+            {
                 begin();
                 do turn(); while (!stop.WaitOne(ms));
                 end();
-                mutex.ReleaseMutex();
-            }
-            return 0;
+                return 0;
+            });
         }
     }
 

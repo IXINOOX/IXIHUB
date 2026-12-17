@@ -24,7 +24,10 @@ namespace IXIHUB
 
         static ResourceDictionary LoadTheme()
         {
-            using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("Theme.xaml")) return (ResourceDictionary)XamlReader.Load(s);
+            ResourceDictionary d;
+            using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("Theme.xaml")) d = (ResourceDictionary)XamlReader.Load(s);
+            Palette.Apply(d, Prefs.Color);
+            return d;
         }
 
         // Logo en pixels : aucun lissage, pour garder des bords nets.
@@ -215,7 +218,12 @@ namespace IXIHUB
             busyBar.VerticalAlignment = VerticalAlignment.Top;
 
             var content = new Grid();
-            content.Children.Add(scroll);
+            var column = new DockPanel();
+            var bar = UpdateBar();
+            DockPanel.SetDock(bar, Dock.Top);
+            column.Children.Add(bar);
+            column.Children.Add(scroll);
+            content.Children.Add(column);
             content.Children.Add(busyBar);
             content.Children.Add(toast);
             var area = new Border { Background = Ui.B("Page"), CornerRadius = new CornerRadius(8, 0, 0, 0), Child = content };
@@ -225,7 +233,7 @@ namespace IXIHUB
 
             StateChanged += (s, e) => frame.Margin = new Thickness(WindowState == WindowState.Maximized ? 7 : 0);
             SizeChanged += (s, e) => { if (ActualWidth < 1080) Collapse(true); };
-            Loaded += (s, e) => { if (current != null) return; Anim.Intro(this); Show("accueil"); };
+            Loaded += (s, e) => { if (current != null) return; Anim.Intro(this); Show("accueil"); AfterOpen(); };
             Anim.PrepareIntro(this);
         }
 
@@ -237,7 +245,7 @@ namespace IXIHUB
             var logo = new Border { Background = Brushes.Transparent, Child = potion };
             WindowChrome.SetIsHitTestVisibleInChrome(logo, true);
             logo.MouseEnter += (s, e) => Anim.Shake(potion);
-            var name = Ui.Row(logo, Ui.T("IXIHUB", 13, "Text", true), Ui.At(Ui.T("[v2.7.0]", 12, "Soft"), 8, 0, 0, 0));
+            var name = Ui.Row(logo, Ui.T("IXIHUB", 13, "Text", true), Ui.At(Ui.T("[v" + Updater.Mine.ToString(3) + "]", 12, "Soft"), 8, 0, 0, 0));
             foreach (FrameworkElement c in name.Children) c.VerticalAlignment = VerticalAlignment.Center;
             var buttons = Ui.Row(
                 Caption("", "Réduire", () => WindowState = WindowState.Minimized),
@@ -284,6 +292,7 @@ namespace IXIHUB
             var bottom = new StackPanel();
             Rule(bottom);
             Nav(bottom, "securite", "", "Sécurité", () => new SecurityPage());
+            Nav(bottom, "parametres", "", "Paramètres", () => new SettingsPage());
             Nav(bottom, "credits", "\uE946", "Crédits et updates", () => new CreditsPage());
             bottom.Margin = new Thickness(0, 0, 0, 10);
             var dock = new DockPanel();
@@ -362,8 +371,10 @@ namespace IXIHUB
         public async void Do(Func<Task> work)
         {
             string error = null;
-            try { await work(); } catch (Exception e) { error = e.GetBaseException().Message; }
-            if (error != null) { SetBusy(false); Say("Une erreur est survenue : " + error); }
+            try { await work(); }
+            catch (UpdateError e) { error = e.Message; }
+            catch (Exception e) { error = "Une erreur est survenue : " + e.GetBaseException().Message; }
+            if (error != null) { SetBusy(false); Say(error); }
         }
 
         void SetBusy(bool on)
@@ -410,6 +421,92 @@ namespace IXIHUB
             return d.ShowDialog() == true;
         }
 
+        // ------------------------------------------------ Mises à jour et nouveautés
+        readonly Border updateBar = new Border { Visibility = Visibility.Collapsed };
+        readonly TextBlock updateText = Ui.T("", 13.5, "Text", true);
+        Release found;
+
+        FrameworkElement UpdateBar()
+        {
+            updateBar.Background = Ui.B("Card");
+            updateBar.CornerRadius = new CornerRadius(6);
+            updateBar.Padding = new Thickness(16, 10, 10, 10);
+            updateBar.Margin = new Thickness(36, 16, 36, 0);
+            var close = new Button { Style = Ui.S("BtnTitle"), Width = 36, Height = 34, Content = Ui.Icon("", 10), ToolTip = "Plus tard", Margin = new Thickness(6, 0, 0, 0) };
+            System.Windows.Automation.AutomationProperties.SetName(close, "Plus tard");
+            close.Click += (s, e) => updateBar.Visibility = Visibility.Collapsed;
+            var right = Ui.Row(Ui.Btn("Nouveautés", null, false, ReleaseNotes), Ui.Btn("Mettre à jour", "", true, () => Do(Update)), close);
+            right.VerticalAlignment = VerticalAlignment.Center;
+            updateText.VerticalAlignment = VerticalAlignment.Center;
+            updateBar.Child = Ui.Line(Ui.At(Ui.Icon("", 18, "Accent"), 2, 0, 14, 0), updateText, right);
+            return updateBar;
+        }
+
+        // Après l'ouverture : nouveautés si la version a changé, ménage, puis recherche discrète d'une mise à jour.
+        async void AfterOpen()
+        {
+            try
+            {
+                var clean = Task.Delay(3000).ContinueWith(t => Updater.CleanOld());      // l'ancienne version a eu le temps de se fermer
+                if (Updater.FirstRunOfVersion())
+                {
+                    await Task.Run(() => Updater.RestartJobs());
+                    await Task.Delay(900);
+                    ShowNews();
+                }
+                await clean;
+                if (Prefs.UpdateCheck) await CheckUpdate(false);
+            }
+            catch (Exception) { }       // rien de tout ça ne doit gêner l'ouverture
+        }
+
+        public async Task CheckUpdate(bool manual)
+        {
+            var r = manual ? await Busy("Recherche d'une nouvelle version...", () => Updater.Latest()) : await Task.Run(() => Updater.Latest());
+            if (r == null) { if (manual) Say("GitHub ne répond pas. Vérifie ta connexion et réessaie."); return; }
+            if (!Updater.Newer(r)) { if (manual) Say("Tu as déjà la dernière version (" + Updater.Mine.ToString(3) + ")."); return; }
+            found = r;
+            updateText.Text = "IXIHUB " + r.Version.ToString(3) + " est disponible.";
+            updateBar.Visibility = Visibility.Visible;
+            if (manual) Say("Une nouvelle version est disponible : clique sur « Mettre à jour » en haut.");
+        }
+
+        void ReleaseNotes()
+        {
+            if (found != null && Ask("IXIHUB " + found.Version.ToString(3), Updater.Readable(found.Notes), "Mettre à jour")) Do(Update);
+        }
+
+        async Task Update()
+        {
+            var r = found;
+            if (r == null || !Ask("Installer IXIHUB " + r.Version.ToString(3) + " ?", "IXIHUB va se fermer, puis se rouvrir tout seul dans la nouvelle version. Tes réglages sont gardés.", "Installer")) return;
+            string file = await Busy("Téléchargement...", () => Updater.Download(r, p => Progress("Téléchargement : " + p + " %")));
+            await Busy("Installation...", () => { Updater.Install(file, Updater.Exe); return 0; });
+            Process.Start(new ProcessStartInfo(Updater.Exe) { UseShellExecute = false });
+            Application.Current.Shutdown();
+        }
+
+        public void ShowNews()
+        {
+            var d = new Window { Owner = this, Title = "Nouveautés", Width = 520, SizeToContent = SizeToContent.Height, WindowStartupLocation = WindowStartupLocation.CenterOwner, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, Background = Ui.B("Page"), FontFamily = FontFamily, BorderBrush = Ui.B("Soft"), BorderThickness = new Thickness(1) };
+            d.Resources.MergedDictionaries.Add(Ui.Theme);
+            var list = new StackPanel();
+            foreach (var n in News.Items)
+            {
+                var icon = Ui.At(Ui.Icon(n[0], 18, "Accent"), 0, 2, 14, 0);
+                icon.VerticalAlignment = VerticalAlignment.Top;
+                list.Children.Add(Ui.At(Ui.Line(icon, Ui.Stack(Ui.T(n[1], 14, "Text", true), Ui.T(n[2], 12.5, "Soft")), null), 0, 0, 0, 12));
+            }
+            var ok = Ui.Btn("Super !", null, true, () => d.DialogResult = true);
+            ok.IsDefault = true;
+            ok.IsCancel = true;
+            var row = Ui.Row(ok);
+            row.HorizontalAlignment = HorizontalAlignment.Right;
+            d.Content = Ui.At(Ui.Stack(Ui.T("Nouveautés d'IXIHUB " + Updater.Mine.ToString(2), 18, "Text", true), Ui.At(list, 0, 16, 0, 8), row), 24, 22, 24, 20);
+            d.Loaded += (s, e) => ok.Focus();
+            d.ShowDialog();
+        }
+
         public void Launch(string file)
         {
             try { Process.Start(new ProcessStartInfo(file) { UseShellExecute = true }); }
@@ -431,6 +528,7 @@ namespace IXIHUB
             if (args.Length == 2 && args[0] == "--timer") return WinTimer.Hold(args[1]);
             if (args.Length == 1 && args[0] == "--watch") return NetWatch.Run();
             if (args.Length == 1 && args[0] == "--games") return GameWatch.Run();
+            if (args.Length == 1 && args[0] == "--tray") return Tray.Run();
             if (Elevation.Handles(args)) return Elevation.Run(args);
             // Windows note le code utile à l'ouverture et le prépare sur plusieurs cœurs la fois suivante.
             try

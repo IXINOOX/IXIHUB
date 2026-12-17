@@ -140,11 +140,6 @@ namespace IXIHUB
                 foreach (var t in g) Body.Children.Add(Item(t));
                 Body.Children.Add(new Border { Height = 10 });
             }
-            if (page != "perso") return;
-            Body.Children.Add(Ui.At(Ui.T("IXIHUB", 15, "Text", true), 0, 6, 0, 10));
-            var sound = Ui.Switch("Son à l'ouverture", Prefs.Sound);
-            sound.Click += (s, e) => { Prefs.Sound = sound.IsChecked == true; Host.Say(Prefs.Sound ? "Le son jouera à la prochaine ouverture." : "IXIHUB s'ouvrira sans son."); };
-            Body.Children.Add(Ui.Card(Ui.Line(null, Ui.Stack(Ui.T("Son à l'ouverture", 14, "Text", true), Ui.T("Joue le bruit de la potion quand IXIHUB s'ouvre.", 12.5, "Soft")), sound), 14));
         }
 
         static string Needs(Tweak t) { return t.After == After.Explorer ? "Relancer l'Explorateur" : t.After == After.SignOut ? "Rouvrir la session" : t.After == After.Restart ? "Redémarrage nécessaire" : null; }
