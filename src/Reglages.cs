@@ -22,6 +22,7 @@ namespace IXIHUB
         static readonly string[] Keys = { "Accent", "AccentHover", "OnAccent" };
 
         public static Color Swatch(int i) { return (Color)ColorConverter.ConvertFromString(Values[i][0]); }
+        public static string Hex(int i) { return Values[Math.Max(0, Math.Min(Values.Length - 1, i))][0]; }
 
         // Les pinceaux sont modifiés sur place : tout ce qui est déjà affiché change aussitôt.
         public static void Apply(ResourceDictionary theme, int i)
@@ -40,11 +41,14 @@ namespace IXIHUB
     {
         public static readonly string[][] Items =
         {
-            new[] { "", "Mises à jour automatiques", "IXIHUB te prévient quand une nouvelle version sort, et l'installe en un clic." },
-            new[] { "", "Icône près de l'horloge", "Température de la carte graphique, état d'Internet et session de jeu, sans ouvrir l'appli. À activer dans Paramètres." },
-            new[] { "", "Raccourci Ctrl+Alt+J", "Démarre ou termine la session de jeu, même en plein jeu." },
-            new[] { "", "Couleurs au choix", "Vert, rouge potion, violet ou bleu, dans Paramètres." },
-            new[] { "", "Nouveau logo", "Une fiole dessinée pixel par pixel, rien que pour IXIHUB." },
+            new[] { "", "Overlay Discord", "Qui parle et les nouveaux messages, par-dessus tes jeux, sur un fond transparent que la souris traverse. Page « Overlay Discord »." },
+            new[] { "", "Tout se règle", "Position, écran, taille, fond, pseudos, me cacher moi-même, cacher les micros coupés, durée des messages." },
+            new[] { "", "Avatars à ton goût", "Photos rondes, arrondies ou carrées, petites ou grandes, et 5 animations quand quelqu'un parle : anneau, lueur, pulsation, rebond, agrandir." },
+            new[] { "", "Rangée de cartes", "Les avatars côte à côte, le pseudo dessous, comme chez les streamers. Un clic suffit." },
+            new[] { "", "Photos de profil perso", "Mets l'image de ton choix à la place de la photo Discord de quelqu'un, même un GIF animé." },
+            new[] { "", "Lien pour OBS", "Un clic copie le lien et le style pour afficher le même overlay dans ton stream." },
+            new[] { "", "Ctrl+Alt+O et Ctrl+Alt+P", "Afficher ou cacher l'overlay, et le placer à la souris." },
+            new[] { "", "Seulement en jeu", "L'overlay peut n'apparaître que pendant une session de jeu, et se cache quand Discord est devant." },
         };
     }
 

@@ -175,7 +175,7 @@ namespace IXIHUB
 
         public static void RestartJobs()
         {
-            foreach (var j in new[] { NetWatch.Job, GameWatch.Job, Tray.Job })
+            foreach (var j in new[] { NetWatch.Job, GameWatch.Job, Tray.Job, OverlaySettings.Job })
                 if (j.Running && j.PointsTo(Exe)) { j.Stop(); j.Start(); }
             uint units = WinTimer.Saved();
             if (units != 0 && WinTimer.Holding() && RunPointsTo(WinTimer.RunName, Exe)) WinTimer.Start(units);

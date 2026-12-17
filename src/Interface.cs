@@ -276,6 +276,7 @@ namespace IXIHUB
             Nav(top, "latence", "", "Latence", () => new LatencyPage());
             Nav(top, "ecran", "\uE7F4", "Écran et carte graphique", () => new ScreenPage());
             Nav(top, "discord", "\uE8BD", "Discord", () => new DiscordPage());
+            Nav(top, "overlay", "\uE7B3", "Overlay Discord", () => new OverlayPage());
             Heading(top, "Windows");
             Nav(top, "optimiser", "", "Optimiser", () => new TweakPage("opt"));
             Nav(top, "perso", "", "Personnaliser", () => new TweakPage("perso"));
@@ -529,6 +530,7 @@ namespace IXIHUB
             if (args.Length == 1 && args[0] == "--watch") return NetWatch.Run();
             if (args.Length == 1 && args[0] == "--games") return GameWatch.Run();
             if (args.Length == 1 && args[0] == "--tray") return Tray.Run();
+            if (args.Length == 1 && args[0] == "--overlay") return OverlaySettings.Run();
             if (Elevation.Handles(args)) return Elevation.Run(args);
             // Windows note le code utile à l'ouverture et le prépare sur plusieurs cœurs la fois suivante.
             try

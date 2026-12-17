@@ -39,6 +39,16 @@ Testé sur un seul PC, sous Windows 11 64 bits.
 - **Raccourci Ctrl+Alt+J** : démarre ou termine la session de jeu.
 - **Couleurs** : vert, rouge potion, violet ou bleu.
 
+**Overlay Discord** (nouveau en 3.1)
+- **Qui parle**, par-dessus tes jeux, sur un fond transparent que la souris traverse. Le chat d'un salon peut s'afficher aussi.
+- **En liste ou en rangée** : les avatars l'un sous l'autre, ou côte à côte avec le pseudo dessous. Position au choix, dont « Haut milieu » et « Bas milieu ».
+- **Avatars à ton goût** : rond, arrondi ou carré, trois tailles, et 5 animations quand quelqu'un parle. Ceux qui ne parlent pas peuvent être assombris.
+- **Photos et pseudos perso** : remplace la photo ou le pseudo de quelqu'un, seulement chez toi.
+- **Pour OBS** : un clic copie le lien et le style pour afficher le même overlay dans ton stream.
+- **Ctrl+Alt+O** l'affiche ou le cache, **Ctrl+Alt+P** le place à la souris.
+
+L'overlay utilise **StreamKit**, l'outil officiel de Discord, affiché avec WebView2 (le moteur web de Microsoft, déjà présent sur Windows 11). Il suit un salon précis : colle son lien dans la page « Overlay Discord ». IXIHUB ne lit jamais ton compte ni ton mot de passe Discord ; la première fois, Discord te demande d'autoriser StreamKit.
+
 ![Page Surveillance](captures/surveillance.png)
 
 ## À savoir avant de l'utiliser
@@ -47,15 +57,16 @@ Testé sur un seul PC, sous Windows 11 64 bits.
 - Les réglages gardent ta valeur d'origine : « Tout annuler », dans la page Optimiser, la remet.
 - IXIHUB ne coupe ni l'antivirus ni les mises à jour de sécurité.
 - Les gains dépendent du PC. Aucun réglage ne promet « +50 FPS ».
-- IXIHUB n'envoie aucune donnée sur toi. Le diagnostic et la surveillance contactent des serveurs publics (Cloudflare, Google, Quad9, OVH, Hetzner, Microsoft) pour mesurer la connexion. La recherche de mise à jour contacte GitHub ; elle se coupe dans Paramètres.
+- IXIHUB n'envoie aucune donnée sur toi. Le diagnostic et la surveillance contactent des serveurs publics (Cloudflare, Google, Quad9, OVH, Hetzner, Microsoft) pour mesurer la connexion. La recherche de mise à jour contacte GitHub ; elle se coupe dans Paramètres. L'overlay affiche seulement des pages de streamkit.discord.com.
 
-**Pour le supprimer** : coupe « Session automatique », « Surveiller la connexion », « Garder le minuteur précis » et « Icône près de l'horloge » s'ils sont actifs, annule les réglages que tu ne veux pas garder, puis supprime `IXIHUB.exe`.
+**Pour le supprimer** : coupe « Session automatique », « Surveiller la connexion », « Garder le minuteur précis », « Icône près de l'horloge » et « Overlay activé » s'ils sont actifs, annule les réglages que tu ne veux pas garder, puis supprime `IXIHUB.exe`.
 
 ## Compiler soi-même
 
-Aucun logiciel à installer : le compilateur est déjà dans Windows. Télécharge le code, puis lance dans son dossier :
+Aucun logiciel à installer : le compilateur est déjà dans Windows. Télécharge le code, puis lance dans son dossier. Le premier script télécharge le kit WebView2 de Microsoft depuis nuget.org et vérifie sa signature ; le second compile.
 
 ```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File recuperer-webview2.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File compiler.ps1
 ```
 
