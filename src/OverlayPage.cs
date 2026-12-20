@@ -359,6 +359,78 @@ namespace IXIHUB
         }
     }
 
+    // Petites listes « nom|valeur » gardées dans les préférences : salons favoris et styles.
+    public class Kept
+    {
+        public string Name, Value;
+        public const string Channels = "OverlaySalons", Styles = "OverlayStyles";
+
+        public static System.Collections.Generic.List<Kept> List(string pref)
+        {
+            return (Prefs.Text(pref) ?? "").Split('\n').Select(l => l.Split('|')).Where(p => p.Length == 2 && p[0] != "" && p[1] != "").Select(p => new Kept { Name = p[0], Value = p[1] }).ToList();
+        }
+        static void Save(string pref, System.Collections.Generic.IEnumerable<Kept> l) { Prefs.SetText(pref, string.Join("\n", l.Select(k => k.Name + "|" + k.Value))); }
+        static string Clean(string s) { return (s ?? "").Replace("|", " ").Replace("\r", " ").Replace("\n", " ").Trim(); }
+
+        // Même nom : remplacé.
+        public static void Add(string pref, string name, string value)
+        {
+            name = Clean(name);
+            Save(pref, List(pref).Where(k => !k.Name.Equals(name, StringComparison.CurrentCultureIgnoreCase)).Concat(new[] { new Kept { Name = name, Value = Clean(value) } }));
+        }
+        public static void Remove(string pref, string name) { Save(pref, List(pref).Where(k => k.Name != name)); }
+
+        // Un style : tout ce qui change l'apparence, sans la position ni les personnes.
+        static readonly string[] Look = { "OverlayDisposition", "OverlayAvatar", "OverlayForme", "OverlayAnimation", "OverlayCouleurAnim", "OverlayGriser", "OverlayTaille", "OverlayFond", "OverlayPseudos" };
+        public static string Style(OverlaySettings c) { return string.Join(" ", new[] { c.Row ? 1 : 0, c.AvatarSize, c.Shape, c.Anim, c.Ring, c.Dim ? 1 : 0, c.Scale, c.Background, c.Names ? 1 : 0 }); }
+        public static void Apply(string style)
+        {
+            var v = style.Split(' ');
+            int n;
+            if (v.Length != Look.Length || !v.All(x => int.TryParse(x, out n))) return;
+            for (int i = 0; i < v.Length; i++) Prefs.SetInt(Look[i], int.Parse(v[i]));       // valeurs hors limites : corrigées à la lecture
+        }
+
+        // Le salon favori qui suit celui d'aujourd'hui, ou null s'il n'y a rien à changer.
+        public static Kept NextChannel(string link)
+        {
+            var l = List(Channels);
+            if (l.Count == 0) return null;
+            int at = l.FindIndex(k => k.Value == link);
+            var next = l[(at + 1) % l.Count];
+            return next.Value == link ? null : next;
+        }
+    }
+
+    // Les gens vus dans le salon, donnés par la page de StreamKit affichée sur ce PC. Effacés quand l'overlay s'arrête.
+    public static class Present
+    {
+        public class Person { public string Id, Name; }
+        public const string Pref = "OverlayPresents";
+
+        public static System.Collections.Generic.List<Person> List()
+        {
+            return Parse(Prefs.Text(Pref));
+        }
+        public static System.Collections.Generic.List<Person> Parse(string text)
+        {
+            var l = new System.Collections.Generic.List<Person>();
+            foreach (var line in (text ?? "").Split('\n'))
+            {
+                int i = line.IndexOf('|');
+                if (i > 0 && CustomAvatars.ValidId(line.Substring(0, i)) && !l.Any(p => p.Id == line.Substring(0, i))) l.Add(new Person { Id = line.Substring(0, i), Name = line.Substring(i + 1).Trim() });
+            }
+            return l;
+        }
+        // Les derniers vus restent : en mode « seulement ceux qui parlent », StreamKit ne montre pas les autres.
+        public static string Merge(string before, string now)
+        {
+            var l = Parse(now);
+            l.AddRange(Parse(before).Where(p => !l.Any(o => o.Id == p.Id)));
+            return string.Join("\n", l.Take(30).OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase).Select(p => p.Id + "|" + p.Name.Replace("\n", " ")));
+        }
+    }
+
     // Photos de profil perso : une image du PC remplace la photo Discord d'une personne, repérée par son identifiant.
     public static class CustomAvatars
     {

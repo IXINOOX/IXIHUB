@@ -41,16 +41,14 @@ namespace IXIHUB
     {
         public static readonly string[][] Items =
         {
+            new[] { "\uE91B", "Fonds d'écran animés", "Des photos 4K et des animations derrière tes icônes. Elles dansent sur ta musique, ondulent sous ta souris et peuvent suivre l'heure du jour. Pause automatique pendant tes jeux." },
+            new[] { "\uE9D2", "Test de FPS", "Mesure ton jeu, change un réglage, refais le test : IXIHUB te dit si c'est vraiment mieux." },
+            new[] { "\uE95E", "Santé du PC", "Plantages, écrans bleus et état du disque des 30 derniers jours, expliqués simplement." },
+            new[] { "\uE7FC", "Profils par jeu", "Chaque jeu peut avoir ses applis à fermer et sa fréquence d'écran. Page Session de jeu, onglet « Mes jeux »." },
+            new[] { "\uE7B3", "Overlay Discord plus rapide", "Salons favoris (Ctrl+Alt+S pour passer au suivant), styles gardés, et la photo ou le pseudo des gens du salon en un clic." },
+            new[] { "\uE700", "Menu plus lisible", "Il s'adapte à la hauteur de la fenêtre : à la taille normale, toutes les pages se voient sans défiler." },
             new[] { "\uE790", "Nouveau look partout (3.1.1)", "Toutes les pages sont plus simples : l'essentiel en haut, des onglets courts, et les icônes de tes programmes." },
             new[] { "\uE90F", "Overlay plus solide (3.1.1)", "Il reste centré quand tu le déplaces, tout le monde tient à l'écran, et il se relance tout seul en cas de coupure." },
-            new[] { "", "Overlay Discord", "Qui parle et les nouveaux messages, par-dessus tes jeux, sur un fond transparent que la souris traverse. Page « Overlay Discord »." },
-            new[] { "", "Tout se règle", "Position, écran, taille, fond, pseudos, me cacher moi-même, cacher les micros coupés, durée des messages." },
-            new[] { "", "Avatars à ton goût", "Photos rondes, arrondies ou carrées, petites ou grandes, et 5 animations quand quelqu'un parle : anneau, lueur, pulsation, rebond, agrandir." },
-            new[] { "", "Rangée de cartes", "Les avatars côte à côte, le pseudo dessous, comme chez les streamers. Un clic suffit." },
-            new[] { "", "Photos de profil perso", "Mets l'image de ton choix à la place de la photo Discord de quelqu'un, même un GIF animé." },
-            new[] { "", "Lien pour OBS", "Un clic copie le lien et le style pour afficher le même overlay dans ton stream." },
-            new[] { "", "Ctrl+Alt+O et Ctrl+Alt+P", "Afficher ou cacher l'overlay, et le placer à la souris." },
-            new[] { "", "Seulement en jeu", "L'overlay peut n'apparaître que pendant une session de jeu, et se cache quand Discord est devant." },
         };
     }
 }

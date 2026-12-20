@@ -134,7 +134,7 @@ namespace IXIHUB
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool QueryFullProcessImageNameW(IntPtr process, uint flags, StringBuilder name, ref uint size);
 
         // Même information que l'onglet Détails du Gestionnaire des tâches, avec l'accès le plus limité.
-        static string PathOf(int id)
+        public static string PathOf(int id)
         {
             IntPtr h = OpenProcess(0x1000, false, id);
             if (h == IntPtr.Zero) return "";
@@ -201,8 +201,9 @@ namespace IXIHUB
                 () => d = new AutoDecider(DateTime.Now, GameSession.Active && GameSession.Auto),
                 () =>
                 {
-                    var act = d.Step(DateTime.Now, Current() != null, GameSession.Active, GameSession.Auto);
-                    if (act == Act.Start) GameSession.Start(true);
+                    string game = Current();
+                    var act = d.Step(DateTime.Now, game != null, GameSession.Active, GameSession.Auto);
+                    if (act == Act.Start) GameSession.Start(true, game);
                     if (act == Act.Stop) GameSession.Stop();
                 },
                 () => { });

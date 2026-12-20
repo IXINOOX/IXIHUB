@@ -21,7 +21,7 @@ namespace IXIHUB
     {
         public static string Api = "https://api.github.com/repos/IXINOOX/IXIHUB/releases/latest";      // modifiable pour les tests
         public static string Allowed = "https://github.com/IXINOOX/IXIHUB/releases/download/";          // seule adresse de téléchargement acceptée
-        const long MaxSize = 50L * 1024 * 1024;
+        const long MaxSize = 200L * 1024 * 1024;
 
         public static Version Mine { get { return Norm(Assembly.GetExecutingAssembly().GetName().Version); } }
         public static string Exe { get { return Assembly.GetExecutingAssembly().Location; } }
@@ -175,7 +175,7 @@ namespace IXIHUB
 
         public static void RestartJobs()
         {
-            foreach (var j in new[] { NetWatch.Job, GameWatch.Job, Tray.Job, OverlaySettings.Job })
+            foreach (var j in new[] { NetWatch.Job, GameWatch.Job, Tray.Job, OverlaySettings.Job, Fonds.Wall.Job })
                 if (j.Running && j.PointsTo(Exe)) { j.Stop(); j.Start(); }
             uint units = WinTimer.Saved();
             if (units != 0 && WinTimer.Holding() && RunPointsTo(WinTimer.RunName, Exe)) WinTimer.Start(units);

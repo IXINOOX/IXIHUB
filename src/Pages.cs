@@ -244,6 +244,11 @@ namespace IXIHUB
     // -------------------------------------------------------- Crédits et updates
     public class CreditsPage : PageBase
     {
+        static string License()
+        {
+            using (var r = new System.IO.StreamReader(System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("PresentMon-LICENCE.txt"))) return r.ReadToEnd();
+        }
+
         readonly TabBar tabs;
         readonly StackPanel content = new StackPanel();
 
@@ -265,7 +270,10 @@ namespace IXIHUB
             if (tabs.Current == 0) content.Children.Add(Rows(News.Items.Select(n => (UIElement)Item(n[1], n[2], null, Glyph(n[0], "Accent")))));
             else if (tabs.Current == 1) content.Children.Add(Rows(
                 Item("Lucas A.", "Idée et direction : le nom, le logo, le style et le choix des fonctions.", null, Glyph("\uE77B", "Accent")),
-                Item("Réalisé à 30 % par Lucas A. et à 70 % avec l'IA", "Lucas A. : les idées, le style et les choix. Claude (Anthropic) : l'écriture du code. Aucun code d'un autre logiciel n'est inclus.", null, Glyph("\uE943", "Accent"))));
+                Item("Réalisé à 30 % par Lucas A. et à 70 % avec l'IA", "Lucas A. : les idées, le style et les choix. Claude (Anthropic) : l'écriture du code.", null, Glyph("\uE943", "Accent")),
+                Item("PresentMon, d'Intel", "L'outil libre qui lit les images pour le Test de FPS. Il est inclus tel quel dans IXIHUB, avec sa licence MIT.", Do("Lire la licence", () => Host.Ask("Licence de PresentMon", License(), "Fermer")), Glyph("\uE9D2", "Accent")),
+                Item("Photos des fonds d'écran", "Libres de droits (CC0 ou domaine public), trouvées sur Wikimedia Commons. Merci à ceux qui les ont prises.", Do("Voir les auteurs", () => Host.Ask("Auteurs des photos", string.Join("\n", Fonds.Library.Builtin().Where(w => w.IsPhoto).Select(w => w.Title + " : " + w.Credit)), "Fermer")), Glyph("\uE91B", "Accent")),
+                Item("WebView2, de Microsoft", "Le moteur qui affiche l'overlay Discord.", null, Glyph("\uE774", "Accent"))));
             else content.Children.Add(Rows(
                 Item("optimizerDuck", "L'idée de réunir les réglages de Windows au même endroit, et le style des débuts.", null, Glyph("\uE790", "Accent")),
                 Item("RAMMap, de Microsoft Sysinternals", "La page Mémoire, pour vider le cache de la mémoire vive.", null, Glyph("\uE950", "Accent")),

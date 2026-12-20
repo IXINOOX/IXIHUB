@@ -25,6 +25,8 @@ namespace IXIHUB
         bool shownActive;
         List<GameApp> list = new List<GameApp>();
         Dictionary<string, ImageSource> icons = new Dictionary<string, ImageSource>();
+        List<GameInfo> games;
+        GameInfo edited;      // jeu dont le profil est ouvert
 
         public GamePage() : base("Session de jeu", "Un clic avant de jouer, un clic après.")
         {
@@ -39,7 +41,7 @@ namespace IXIHUB
             watch.Tick += (s, e) => { if (GameSession.Active != shownActive) Host.Do(Sync); };
         }
 
-        public override Task OnShow() { watch.Start(); return Sync(); }
+        public override Task OnShow() { watch.Start(); if (edited == null) games = null; return Sync(); }
         public override void OnHide() { watch.Stop(); }
 
         void Fill()
@@ -68,16 +70,80 @@ namespace IXIHUB
 
         void GamesTab()
         {
+            if (edited != null) { ProfileEditor(); return; }
             tabs.Action(Do("Ajouter un jeu", AddGame));
-            var added = GameWatch.Added().ToList();
-            if (added.Count > 0)
-                content.Children.Add(Rows(added.Select(g =>
+            if (games == null) { content.Children.Add(Panel(Ui.T("Recherche de tes jeux...", 13, "Soft"))); Host.Do(FindGames); return; }
+            var screens = Screens.List();
+            if (games.Count > 0)
+                content.Children.Add(Rows(games.Select(g =>
                 {
-                    string exe = g;
-                    return (UIElement)Item(exe, null, Do("Retirer", "Retirer " + exe, () => { GameWatch.Remove(exe); Fill(); }), Glyph("\uE7FC"));
+                    var game = g;
+                    var p = GameProfile.Load(g.Name);
+                    var right = Ui.Row();
+                    if (g.Added) right.Children.Add(Do("Retirer", "Retirer " + g.Title, () => { GameWatch.Remove(game.Name); GameProfile.Delete(game.Name); games = null; Fill(); }));
+                    right.Children.Add(Do("Régler", "Régler " + g.Title, () => { edited = game; Fill(); }));
+                    return (UIElement)Item(g.Title, p == null ? "Réglages communs" : p.Summary(screens), right, Glyph("\uE7FC", p == null ? "Soft" : "Accent"));
                 })));
-            else content.Children.Add(Panel(Ui.T("Aucun jeu ajouté à la main.", 13, "Soft")));
-            content.Children.Add(Hint("Les jeux de Steam, Epic, Riot, Xbox, Ubisoft et GOG sont reconnus tout seuls. Ajoute ici les autres, comme Minecraft ou Roblox."));
+            else content.Children.Add(Panel(Ui.T("Aucun jeu trouvé. Ajoute les tiens avec le bouton à droite.", 13, "Soft")));
+            content.Children.Add(Hint("« Régler » donne à un jeu ses propres applis à fermer et sa fréquence d'écran. Il manque un jeu, comme Minecraft ou Roblox ? Ajoute-le."));
+        }
+
+        async Task FindGames()
+        {
+            var found = await Task.Run(() => GameLibrary.List());
+            games = found;
+            if (tabs.Current == 1) Fill();
+        }
+
+        void ProfileEditor()
+        {
+            var g = edited;
+            var p = GameProfile.Load(g.Name);
+            tabs.Action(Do("Tous mes jeux", () => { edited = null; Fill(); }));
+            var own = Ui.Switch("Réglages propres à ce jeu", p != null);
+            own.Click += (s, e) =>
+            {
+                // Point de départ : les applis déjà cochées pour tous les jeux.
+                if (own.IsChecked == true) new GameProfile { Game = g.Name, Apps = list.Where(a => a.Chosen).Select(a => new[] { a.Name, a.Title }).ToList() }.Save();
+                else GameProfile.Delete(g.Name);
+                Fill();
+            };
+            content.Children.Add(Panel(Item(g.Title, p == null ? "Suit les réglages communs. Allume pour lui donner les siens." : "Ce jeu a ses propres réglages.", own, Glyph("\uE7FC", p == null ? "Soft" : "Accent"))));
+            if (p == null) return;
+
+            var rows = new List<UIElement>();
+            foreach (var x in Screens.List())
+            {
+                var screen = x;
+                var pick = new WrapPanel();
+                int chosen;
+                if (!p.Hz.TryGetValue(x.Device, out chosen)) chosen = 0;
+                Action<string, int> choice = (text, hz) => pick.Children.Add(Small(text, screen.Name + " : " + text, chosen == hz, () => { if (hz == 0) p.Hz.Remove(screen.Device); else p.Hz[screen.Device] = hz; p.Save(); Fill(); }));
+                choice("Ne pas changer", 0);
+                foreach (var hz in Screens.Rates(x.Device).Where(r => r >= 59).Take(8)) choice(hz + " Hz", hz);
+                rows.Add(Named(x.Name, pick));
+            }
+            content.Children.Add(Label("Fréquence des écrans"));
+            content.Children.Add(Rows(rows));
+
+            content.Children.Add(Label("Applis à fermer"));
+            var apps = list.Select(a => new { a.Name, a.Title }).Concat(p.Apps.Where(a => !list.Any(o => o.Name.Equals(a[0], StringComparison.OrdinalIgnoreCase))).Select(a => new { Name = a[0], Title = a[1] })).ToList();
+            if (apps.Count == 0) content.Children.Add(Panel(Ui.T("Aucune appli ouverte pour l'instant. Ouvre celles que tu veux ajouter, puis reviens ici.", 13, "Soft")));
+            else content.Children.Add(Rows(apps.Select(a =>
+            {
+                var app = a;
+                CheckBox tick = null;
+                tick = Tick(a.Title, p.Apps.Any(o => o[0].Equals(app.Name, StringComparison.OrdinalIgnoreCase)), () =>
+                {
+                    p.Apps.RemoveAll(o => o[0].Equals(app.Name, StringComparison.OrdinalIgnoreCase));
+                    if (tick.IsChecked == true) p.Apps.Add(new[] { app.Name, app.Title });
+                    p.Save();
+                });
+                ImageSource icon;
+                icons.TryGetValue(a.Name, out icon);
+                return (UIElement)TickRow(tick, a.Title, null, null, Programs.Badge(icon, a.Title));
+            })));
+            content.Children.Add(Hint((GameWatch.Job.Running ? "" : "Allume « Session automatique » en haut pour que ce profil serve. ") + "À la fermeture du jeu, les applis et la fréquence d'avant reviennent."));
         }
 
         void InfoTab()
@@ -100,6 +166,7 @@ namespace IXIHUB
             var d = new Microsoft.Win32.OpenFileDialog { Title = "Choisis le programme du jeu", Filter = "Programmes|*.exe" };
             if (d.ShowDialog(Host) != true) return;
             bool ok = GameWatch.Add(d.FileName);
+            games = null;
             Fill();
             Host.Say(ok ? System.IO.Path.GetFileNameWithoutExtension(d.FileName) + " est ajouté à tes jeux." : "C'est un programme de Windows, pas un jeu.");
         }
@@ -116,7 +183,7 @@ namespace IXIHUB
         {
             bool on = shownActive = GameSession.Active;
             auto.IsChecked = GameWatch.Job.Running;
-            if (on) hero.Say("Session en cours", GameSession.Auto ? "Démarrée toute seule avec ton jeu." : "Ton PC est prêt. Termine-la quand tu as fini de jouer.", "Good");
+            if (on) hero.Say("Session en cours", GameSession.Auto ? "Démarrée toute seule" + (GameSession.Game != "" ? ", avec le profil de " + GameLibrary.TitleOf(GameSession.Game) + "." : " avec ton jeu.") : "Ton PC est prêt. Termine-la quand tu as fini de jouer.", "Good");
             else hero.Say("Session arrêtée", "IXIHUB prépare le PC, puis remet tout comme avant.");
             power.Text = GameSession.HighPower ? "Élevée" : "Normale";
             timer.Text = WinTimer.Ms(WinTimer.Current());

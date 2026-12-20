@@ -43,6 +43,16 @@ namespace IXIHUB
                 var week = NetWatch.History().Where(o => o.Start > DateTime.Now.AddDays(-7)).ToList();
                 if (week.Count > 0) add("coupures:" + week[0].Start.ToString("s"), "", week.Count + (week.Count > 1 ? " coupures" : " coupure") + " d'Internet en 7 jours", "Regarde d'où elles viennent : câble, box ou opérateur.", "surveillance");
             });
+            Try(() =>
+            {
+                // Seulement le sérieux ou le récent : le détail est dans la page Santé du PC.
+                var all = Health.History();
+                var last = all.Where(i => i.Serious && i.When > DateTime.Now.AddDays(-7)).ToList();
+                var bad = last.Where(i => i.Kind != Trouble.App && i.Kind != Trouble.Frozen && i.Kind != Trouble.Cut).ToList();
+                if (bad.Count > 0) add("sante:" + bad[0].When.ToString("s"), "\uE95E", bad[0].Title, "Le " + bad[0].When.ToString("dd/MM") + ". " + bad[0].Detail, "sante");
+                foreach (var g in last.Where(i => i.App != "").GroupBy(i => i.App.ToLowerInvariant()).Where(g => g.Count() >= 3).Take(2))
+                    add("plante:" + g.Key + ":" + g.First().When.ToString("s"), "\uE95E", Programs.Nice(g.First().App) + " plante souvent", g.Count() + " fois en 7 jours.", "sante");
+            });
             foreach (var page in new[] { "opt", "perso" })
                 Try(() =>
                 {

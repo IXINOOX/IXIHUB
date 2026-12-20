@@ -23,7 +23,9 @@ namespace IXIHUB
         readonly StackPanel channel = new StackPanel(), choices = new StackPanel();
         readonly Border preview = new Border();
         readonly TabBar tabs;
-        bool changeLink;
+        bool changeLink, byId;
+        string seen = "";       // personnes affichées dans l'onglet
+        readonly System.Windows.Threading.DispatcherTimer people = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
         string personId = "", personName = "";       // saisie en cours dans l'onglet Personnes
 
         public OverlayPage() : base("Overlay Discord", "Qui parle, par-dessus tes jeux.")
@@ -34,6 +36,7 @@ namespace IXIHUB
             Body.Children.Add(preview);
             Body.Children.Add(tabs = new TabBar(Build, "Style", "Personnes", "Position", "Stream", "Options"));
             Body.Children.Add(choices);
+            people.Tick += (s, e) => { if (tabs.Current == 1 && !choices.IsKeyboardFocusWithin && (Prefs.Text(Present.Pref) ?? "") != seen) Build(); };
             Build();
         }
 
@@ -97,23 +100,44 @@ namespace IXIHUB
             bool ok = OverlaySettings.Parse(c.Link, out g, out ch);
             if (ok && !changeLink)
             {
-                var t = Ui.T("Salon vocal enregistré", 12.5, "Soft");
-                t.VerticalAlignment = VerticalAlignment.Center;
-                var change = Small("Changer de salon", "Changer de salon", false, () => { changeLink = true; Build(); });
-                change.Margin = new Thickness(0);
-                channel.Children.Add(Ui.At(Ui.Line(null, t, change), 0, 8, 0, 0));
+                var kept = Kept.List(Kept.Channels);
+                var now = kept.FirstOrDefault(k => k.Value == c.Link);
+                var row = new WrapPanel();
+                foreach (var k in kept)
+                {
+                    var one = k;
+                    row.Children.Add(Small(k.Name, "Salon : " + k.Name, k == now, () => { if (one != now) SaveLink("OverlayLien", one.Value, true); }));
+                }
+                if (now == null) row.Children.Add(Small("Salon actuel", "Salon actuel", true, () => { }));
+                var right = Ui.Row(now == null
+                    ? Do("Garder en favori", () => KeepChannel(c.Link))
+                    : Do("Oublier", "Oublier le salon " + now.Name, () => { Kept.Remove(Kept.Channels, now.Name); Build(); Host.Say("Retiré des favoris. L'overlay reste sur ce salon."); }),
+                    Do("Autre salon", () => { changeLink = true; Build(); }));
+                channel.Children.Add(new Border { Height = 1, Background = Ui.B("Line"), Margin = new Thickness(0, 12, 0, 8) });
+                channel.Children.Add(Ui.Line(null, Named("Salon vocal", row), right));
+                if (kept.Count > 1) channel.Children.Add(Ui.At(Ui.T(Prefs.Int("OverlayRaccourciSalonPris", 0) == 1 ? "Ctrl+Alt+S est déjà pris par un autre programme." : "En jeu, Ctrl+Alt+S passe au salon suivant.", 12.5, "Soft"), 150, 2, 0, 0));
                 return;
             }
             var link = Box(c.Link, "Lien du salon vocal");
             var save = Ui.Btn("Enregistrer", null, true, () => SaveLink("OverlayLien", link.Text, true));
             channel.Children.Add(Ui.At(Ui.T("Dans Discord : clic droit sur ton salon vocal, « Copier le lien », puis colle-le ici.", 12.5, "Soft"), 0, 12, 0, 6));
-            channel.Children.Add(Ui.Line(null, link, save));
+            channel.Children.Add(Ui.Line(null, link, ok ? (UIElement)Ui.Row(save, Do("Annuler", "Garder le salon actuel", () => { changeLink = false; Build(); })) : save));
             if (!ok) channel.Children.Add(Ui.At(Ui.T("La première fois, Discord demande d'autoriser StreamKit, son outil officiel : accepte. IXIHUB ne lit jamais ton compte.", 12, "Soft"), 0, 8, 0, 0));
         }
 
         void Look(OverlaySettings c)
         {
-            Group(Pick("Modèle", new[] { "Liste", "Rangée", "Cartes de streamer" }, c.Look, OverlaySettings.SetLook));
+            var styles = Kept.List(Kept.Styles);
+            string style = Kept.Style(c);
+            var mine = new WrapPanel();
+            foreach (var k in styles) { var one = k; mine.Children.Add(Small(k.Name, "Style : " + k.Name, k.Value == style, () => { Kept.Apply(one.Value); Changed(); })); }
+            var current = styles.FirstOrDefault(k => k.Value == style);
+            if (styles.Count == 0) mine.Children.Add(Ui.At(Ui.T("Aucun pour l'instant.", 12.5, "Soft"), 0, 9, 0, 0));
+            Group(
+                Pick("Modèle", new[] { "Liste", "Rangée", "Cartes de streamer" }, c.Look, OverlaySettings.SetLook),
+                Ui.Line(null, Named("Mes styles", mine), current == null
+                    ? Do("Garder ce style", () => KeepStyle(style))
+                    : Do("Retirer", "Retirer le style " + current.Name, () => { Kept.Remove(Kept.Styles, current.Name); Build(); Host.Say("Style retiré de ta liste."); })));
             Group(
                 Pick("Disposition", new[] { "Empilés", "Côte à côte" }, c.Row ? 1 : 0, "OverlayDisposition"),
                 Pick("Photos", OverlaySettings.AvatarNames, c.AvatarSize, "OverlayAvatar"),
@@ -132,32 +156,53 @@ namespace IXIHUB
                 Toggle("Me cacher", "OverlayCacherMoi", c.HideMe),
                 Toggle("Cacher les micros coupés", "OverlayCacherMuets", c.HideMuted));
 
-            var list = new StackPanel();
-            foreach (var e in CustomAvatars.List())
+            seen = Prefs.Text(Present.Pref) ?? "";
+            var here = Present.Parse(seen);
+            var custom = CustomAvatars.List();
+            var rows = here.Select(p => PersonRow(p.Id, p.Name, custom.FirstOrDefault(e => e.Id == p.Id)))
+                .Concat(custom.Where(e => !here.Any(p => p.Id == e.Id)).Select(e => PersonRow(e.Id, null, e))).ToList();
+            choices.Children.Add(Label("Photos et pseudos perso"));
+            if (here.Count == 0)
+                rows.Insert(0, Item(!OverlaySettings.Job.Running ? "Allume l'overlay pour voir les gens du salon" : "Personne n'a été repéré pour l'instant",
+                    c.Speaking ? "Ils apparaissent ici dès qu'ils parlent." : "Ils apparaissent ici quand ils sont dans le salon.", null, Glyph("\uE716")));
+            rows.Add(Item("Quelqu'un manque ?", "Ajoute-le avec son identifiant Discord.", Do(byId ? "Fermer" : "Ajouter", "Ajouter avec un identifiant", () => { byId = !byId; Build(); })));
+            Group(rows.ToArray());
+            if (byId)
             {
-                var entry = e;
-                var pic = new Border { Width = 36, Height = 36, CornerRadius = new CornerRadius(18), Background = (Brush)Photo(e) ?? Ui.B("Chip"), Margin = new Thickness(0, 0, 12, 0) };
-                var name = Ui.T(e.Name != "" ? e.Name : "Pseudo Discord", 13.5, "Text", true);
-                name.VerticalAlignment = VerticalAlignment.Center;
-                string who = e.Name != "" ? e.Name : e.Id;
-                list.Children.Add(Ui.At(Ui.Line(pic, name, Ui.Row(
-                    Small("Modifier", "Modifier " + who, false, () => { personId = entry.Id; personName = entry.Name; Build(); }),
-                    Small("Retirer", "Retirer " + who, false, () => { CustomAvatars.Remove(entry.Id); Changed(); Host.Say("Retiré : sa photo et son pseudo Discord reviennent."); }))), 0, 0, 0, 8));
+                var id = Box(personId, "Identifiant Discord");
+                id.TextChanged += (s, e) => personId = id.Text;
+                var label = Box(personName, "Pseudo à afficher");
+                label.TextChanged += (s, e) => personName = label.Text;
+                var add = Ui.Btn("Choisir une photo", "\uE8B9", true, () => Host.Do(() => AddPhoto(personId.Trim(), personName)));
+                var rename = Ui.Btn("Changer le pseudo", null, false, Rename);
+                rename.Background = Ui.B("Chip");
+                Group(Ui.Stack(
+                    Ui.At(Ui.T("L'identifiant : active le Mode développeur de Discord (Paramètres, Avancés), puis clic droit sur la personne, « Copier l'identifiant ».", 12.5, "Soft"), 0, 0, 0, 12),
+                    Ui.Columns(12, Ui.Stack(Ui.At(Ui.T("Identifiant", 12.5, "Soft"), 0, 0, 0, 4), id), Ui.Stack(Ui.At(Ui.T("Pseudo (facultatif)", 12.5, "Soft"), 0, 0, 0, 4), label)),
+                    Ui.At(Ui.Row(add, rename), 0, 12, 0, 0)));
             }
+            Note("Visible seulement chez toi : Discord et les autres ne voient rien.");
+        }
 
-            var id = Box(personId, "Identifiant Discord");
-            id.TextChanged += (s, e) => personId = id.Text;
-            var label = Box(personName, "Pseudo à afficher");
-            label.TextChanged += (s, e) => personName = label.Text;
-            var add = Ui.Btn("Choisir une photo", "\uE8B9", true, () => Host.Do(AddPhoto));
-            var rename = Ui.Btn("Changer le pseudo", null, false, Rename);
-            rename.Background = Ui.B("Chip");
-            Group(Ui.Stack(
-                Ui.T("Photo ou pseudo perso", 14, "Text", true),
-                Ui.At(Ui.T("Visible seulement chez toi. Pour l'identifiant : Mode développeur de Discord (Paramètres, Avancés), puis clic droit sur la personne, « Copier l'identifiant ».", 12, "Soft"), 0, 2, 0, 12),
-                list,
-                Ui.Columns(12, Ui.Stack(Ui.At(Ui.T("Identifiant", 12.5, "Soft"), 0, 0, 0, 4), id), Ui.Stack(Ui.At(Ui.T("Pseudo (facultatif)", 12.5, "Soft"), 0, 0, 0, 4), label)),
-                Ui.At(Ui.Row(Ui.At(add, 0, 0, 0, 0), rename), 0, 12, 0, 0)));
+        // Une personne : sa photo, son pseudo, et de quoi les changer en un clic.
+        UIElement PersonRow(string id, string real, CustomAvatars.Entry e)
+        {
+            string shown = e != null && e.Name != "" ? e.Name : !string.IsNullOrEmpty(real) ? real : "Identifiant ..." + id.Substring(id.Length - 4);
+            Brush photo = Photo(e);
+            var pic = new Border { Width = 36, Height = 36, CornerRadius = new CornerRadius(18), Background = photo ?? Ui.B("Chip"), Margin = new Thickness(0, 0, 14, 0) };
+            if (photo == null) pic.Child = new TextBlock { Text = shown.Substring(0, 1).ToUpper(), Foreground = Ui.B("Text"), FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            var right = Ui.Row(
+                Do("Photo", "Photo de " + shown, () => Host.Do(() => AddPhoto(id, ""))),
+                Do("Pseudo", "Pseudo de " + shown, () =>
+                {
+                    string name = Host.AskText("Changer le pseudo", "Le pseudo affiché à la place de « " + (string.IsNullOrEmpty(real) ? shown : real) + " », seulement chez toi.", "Changer", shown, 32);
+                    if (name == null) return;
+                    CustomAvatars.SetName(id, name);
+                    Changed();
+                    Host.Say("Pseudo changé.");
+                }));
+            if (e != null) right.Children.Add(Do("Remettre", "Remettre " + shown + " comme sur Discord", () => { CustomAvatars.Remove(id); Changed(); Host.Say("Sa photo et son pseudo Discord reviennent."); }));
+            return Item(shown, e != null && e.Name != "" && !string.IsNullOrEmpty(real) && real != e.Name ? real + " sur Discord" : null, right, pic);
         }
 
         // Un petit écran : on clique là où l'overlay doit aller.
@@ -337,9 +382,26 @@ namespace IXIHUB
             Host.Say("Pseudo changé.");
         }
 
-        async Task AddPhoto()
+        void KeepChannel(string link)
         {
-            string id = personId.Trim(), name = personName;
+            string name = Host.AskText("Garder ce salon", "Donne-lui un nom court, pour le retrouver en un clic.", "Garder", "", 20);
+            if (name == null) return;
+            Kept.Add(Kept.Channels, name, link);
+            Build();
+            Host.Say("Salon gardé en favori.");
+        }
+
+        void KeepStyle(string style)
+        {
+            string name = Host.AskText("Garder ce style", "Donne-lui un nom : taille, forme, couleur et animation seront gardées.", "Garder", "", 20);
+            if (name == null) return;
+            Kept.Add(Kept.Styles, name, style);
+            Build();
+            Host.Say("Style gardé.");
+        }
+
+        async Task AddPhoto(string id, string name)
+        {
             if (!CustomAvatars.ValidId(id)) { Host.Say("Colle d'abord l'identifiant Discord de la personne : un nombre de 15 à 22 chiffres."); return; }
             var pick = new Microsoft.Win32.OpenFileDialog { Title = "Choisis une image", Filter = "Images|*.png;*.jpg;*.jpeg;*.gif;*.bmp" };
             if (pick.ShowDialog() != true) return;
@@ -378,13 +440,14 @@ namespace IXIHUB
         public override Task OnShow()
         {
             changeLink = false;
+            people.Start();
             Build();
             Sync();
             return Task.FromResult(0);
         }
 
         // Page quittée : plus d'animation en arrière-plan.
-        public override void OnHide() { preview.Child = null; }
+        public override void OnHide() { people.Stop(); preview.Child = null; }
 
         void Sync()
         {

@@ -262,7 +262,7 @@ namespace IXIHUB
     {
         public static string Sid { get { return WindowsIdentity.GetCurrent().User.Value; } }
 
-        static readonly string[] Verbs = { "--apply", "--restore", "--ram", "--tweak", "--startup", "--task", "--clean", "--trim", "--point", "--offline", "--nic", "--nicback" };
+        static readonly string[] Verbs = { "--apply", "--restore", "--ram", "--tweak", "--startup", "--task", "--clean", "--trim", "--point", "--offline", "--nic", "--nicback", "--fps" };
         public static bool Handles(string[] a) { return a.Length > 0 && Verbs.Contains(a[0]); }
 
         public static string B64(string s) { return Convert.ToBase64String(Encoding.UTF8.GetBytes(s)); }
@@ -290,6 +290,7 @@ namespace IXIHUB
                     case "--clean": foreach (var id in a[1].Split(',')) Cleaner.Clean(Cleaner.Items.Single(i => i.Id == id)); return 0;
                     case "--trim": return Sys.Exec("defrag.exe", Environment.GetEnvironmentVariable("SystemDrive") + " /L") == 0 ? 0 : 2;
                     case "--point": return RestorePoint();
+                    case "--fps": return a.Length == 4 ? FpsWorker.Run(a) : 2;
                     case "--nic": return NicCheck.Apply(a[1], false);
                     case "--nicback": return NicCheck.Apply(a[1], true);
                     case "--offline": return Sys.Exec(@"WindowsPowerShell\v1.0\powershell.exe", "-NoProfile -NonInteractive -Command \"Start-MpWDOScan -ErrorAction Stop\"") == 0 ? 0 : 2;

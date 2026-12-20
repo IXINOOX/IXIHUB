@@ -255,6 +255,7 @@ namespace IXIHUB
             Nav(top, "accueil", "", "Tableau de bord", () => new HomePage());
             Heading(top, "Jeux");
             Nav(top, "jeu", "\uE7FC", "Session de jeu", () => new GamePage());
+            Nav(top, "fps", "\uE9D2", "Test de FPS", () => new FpsPage());
             Nav(top, "latence", "", "Latence", () => new LatencyPage());
             Nav(top, "ecran", "\uE7F4", "Écran et carte graphique", () => new ScreenPage());
             Nav(top, "discord", "\uE8BD", "Discord", () => new DiscordPage());
@@ -262,8 +263,10 @@ namespace IXIHUB
             Heading(top, "Windows");
             Nav(top, "optimiser", "", "Optimiser", () => new TweakPage("opt"));
             Nav(top, "perso", "", "Personnaliser", () => new TweakPage("perso"));
-            Nav(top, "demarrage", "", "Gestionnaire de démarrage", () => new StartupPage());
+            Nav(top, "fonds", "\uE91B", "Fonds d'écran", () => new Fonds.WallPage());
+            Nav(top, "demarrage", "", "Démarrage", () => new StartupPage());
             Nav(top, "taches", "", "Tâches planifiées", () => new TasksPage());
+            Nav(top, "sante", "\uE95E", "Santé du PC", () => new HealthPage());
             Heading(top, "Internet");
             Nav(top, "connexion", "", "Connexion", () => new NetPage());
             Nav(top, "surveillance", "\uE9D9", "Surveillance", () => new WatchPage());
@@ -282,7 +285,23 @@ namespace IXIHUB
             DockPanel.SetDock(bottom, Dock.Bottom);
             dock.Children.Add(bottom);
             dock.Children.Add(new ScrollViewer { Content = top, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false });
+            sideTop = top; sideBottom = bottom; side = dock;
+            dock.SizeChanged += (s, e) => { if (e.HeightChanged) FitMenu(); };
             return dock;
+        }
+
+        // Serre les lignes pour que tout le menu tienne dans la fenêtre. Trop petite : il défile.
+        StackPanel sideTop, sideBottom;
+        DockPanel side;
+        void FitMenu()
+        {
+            if (side == null || side.ActualHeight <= 0) return;
+            double rest = side.ActualHeight - sideBottom.Margin.Top - sideBottom.Margin.Bottom;
+            foreach (var p in new[] { sideTop, sideBottom })
+                foreach (UIElement c in p.Children)
+                    if (!(c is RadioButton)) { c.Measure(new Size(200, double.PositiveInfinity)); rest -= c.DesiredSize.Height; }
+            double row = Math.Max(28, Math.Min(38, Math.Floor(rest / nav.Count)));
+            foreach (var r in nav.Values) r.Height = row;
         }
 
         static void Rule(Panel p) { p.Children.Add(new Border { Height = 1, Background = Ui.B("Line"), Margin = new Thickness(0, 6, 0, 6) }); }
@@ -323,9 +342,10 @@ namespace IXIHUB
             sideColumn.Width = new GridLength(small ? 52 : 226);
             foreach (var t in navTexts) t.Visibility = small ? Visibility.Collapsed : Visibility.Visible;
             foreach (var l in navLines) l.Visibility = small ? Visibility.Visible : Visibility.Collapsed;
+            FitMenu();
         }
 
-        public void Show(string id) { nav[id].IsChecked = true; }
+        public void Show(string id) { nav[id].IsChecked = true; nav[id].BringIntoView(); }
 
         void Open(string id)
         {
@@ -376,6 +396,24 @@ namespace IXIHUB
         }
 
         public void Progress(string text) { Dispatcher.BeginInvoke((Action)(() => Say(text))); }
+
+        // Demande un texte court. null : annulé ou vide.
+        public string AskText(string title, string text, string ok, string initial, int max)
+        {
+            var d = new Window { Owner = this, Title = title, Width = 440, SizeToContent = SizeToContent.Height, WindowStartupLocation = WindowStartupLocation.CenterOwner, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, Background = Ui.B("Page"), FontFamily = FontFamily, BorderBrush = Ui.B("Soft"), BorderThickness = new Thickness(1) };
+            d.Resources.MergedDictionaries.Add(Ui.Theme);
+            var box = new TextBox { Text = initial ?? "", MaxLength = max, FontSize = 14, Padding = new Thickness(8, 7, 8, 7), Background = Ui.B("Card"), Foreground = Ui.B("Text"), CaretBrush = Ui.B("Text"), BorderBrush = Ui.B("Line"), BorderThickness = new Thickness(1) };
+            System.Windows.Automation.AutomationProperties.SetName(box, title);
+            var cancel = Ui.Btn("Annuler", null, false, () => d.DialogResult = false);
+            cancel.IsCancel = true;
+            var yes = Ui.Btn(ok, null, true, () => d.DialogResult = true);
+            yes.IsDefault = true;
+            var row = Ui.Row(cancel, yes);
+            row.HorizontalAlignment = HorizontalAlignment.Right;
+            d.Content = Ui.At(Ui.Stack(Ui.T(title, 18, "Text", true), Ui.At(Ui.T(text, 13, "Soft"), 0, 8, 0, 12), box, Ui.At(row, 0, 18, 0, 0)), 24, 22, 24, 20);
+            d.Loaded += (s, e) => { box.Focus(); box.SelectAll(); };
+            return d.ShowDialog() == true && box.Text.Trim() != "" ? box.Text.Trim() : null;
+        }
 
         // seconds > 0 : sans réponse dans ce délai, c'est « Annuler ».
         public bool Ask(string title, string text, string ok, int seconds = 0)
@@ -513,6 +551,7 @@ namespace IXIHUB
             if (args.Length == 1 && args[0] == "--games") return GameWatch.Run();
             if (args.Length == 1 && args[0] == "--tray") return Tray.Run();
             if (args.Length == 1 && args[0] == "--overlay") return OverlaySettings.Run();
+            if (args.Length == 1 && args[0] == "--fonds") return Fonds.Wall.Run();
             if (Elevation.Handles(args)) return Elevation.Run(args);
             // Windows note le code utile à l'ouverture et le prépare sur plusieurs cœurs la fois suivante.
             try

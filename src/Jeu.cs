@@ -49,6 +49,9 @@ namespace IXIHUB
         public static bool HighPower { get { return Sys.ActiveScheme() == HighPerformance; } }
 
         // Une seule ligne par appli : "nom du programme|titre affiché".
+        // Un jeu qui a son profil utilise sa propre liste.
+        static List<string[]> Saved(GameProfile p) { return p == null ? Saved() : p.Apps; }
+        public static string Game { get { return Get("Jeu") as string ?? ""; } }
         static List<string[]> Saved() { return (Get("Applis") as string[] ?? new string[0]).Select(l => l.Split('|')).Where(p => p.Length == 2).ToList(); }
 
         // Chemin du programme, ou null s'il appartient à Windows, au Store ou à un administrateur : on n'y touche pas.
@@ -91,11 +94,13 @@ namespace IXIHUB
 
         public static void Choose(IEnumerable<GameApp> apps) { Put("Applis", apps.Where(a => a.Chosen).Select(a => a.Name + "|" + a.Title).ToArray()); }
 
-        public static GameStart Start(bool auto)
+        public static GameStart Start(bool auto, string game = null)
         {
+            var profile = GameProfile.Load(game);
             var r = new GameStart();
             if (Active) return r;
-            foreach (var n in new[] { "Alimentation", "Minuteur", "Fermees", "Auto" }) Drop(n);
+            foreach (var n in new[] { "Alimentation", "Minuteur", "Fermees", "Auto", "Ecrans", "Jeu" }) Drop(n);
+            if (profile != null) Put("Jeu", game);
             if (auto) Put("Auto", 1);
             Put("Debut", DateTime.Now.ToString("s"));
             Put("Active", 1);       // chaque étape est notée avant la suivante : « Terminer » marche même après un plantage
@@ -115,10 +120,18 @@ namespace IXIHUB
                 r.Timer = WinTimer.Holding();
             }
 
+            // Fréquences du profil : un essai que Windows oublie au redémarrage, remis en place à la fin.
+            if (profile != null)
+            {
+                var change = Screens.List().Where(s => profile.Hz.ContainsKey(s.Device) && Math.Abs(profile.Hz[s.Device] - s.Hz) > 1).ToList();
+                if (change.Count > 0) Put("Ecrans", change.Select(s => s.Device + "|" + s.Hz + "|" + profile.Hz[s.Device]).ToArray());
+                foreach (var s in change) Screens.SetHz(s.Device, profile.Hz[s.Device], false);
+            }
+
             // Fermeture polie, comme la croix de la fenêtre : jamais de force, pour ne perdre aucun travail.
             var asked = new Dictionary<string, string>();
             var titles = new Dictionary<string, string>();
-            foreach (var s in Saved())
+            foreach (var s in Saved(profile))
                 foreach (var p in Mine(s[0]))
                 {
                     string path = PathOf(p);
@@ -142,13 +155,21 @@ namespace IXIHUB
             Guid old;
             if (Guid.TryParse(Get("Alimentation") as string, out old) && HighPower) PowerSetActiveScheme(IntPtr.Zero, ref old);
             if (Convert.ToInt32(Get("Minuteur") ?? 0) == 1 && WinTimer.Saved() == 0) WinTimer.Stop();     // gardé si tu l'as rendu permanent entre-temps
+            // Seulement si la fréquence est encore celle du profil : un changement fait par toi entre-temps est gardé.
+            foreach (var line in Get("Ecrans") as string[] ?? new string[0])
+            {
+                var s = line.Split('|');
+                int before, set;
+                if (s.Length != 3 || !int.TryParse(s[1], out before) || !int.TryParse(s[2], out set)) continue;
+                if (Screens.List().Any(x => x.Device == s[0] && Math.Abs(x.Hz - set) <= 1)) Screens.SetHz(s[0], before, false);
+            }
             foreach (var f in reopen ? Get("Fermees") as string[] ?? new string[0] : new string[0])
             {
                 if (Mine(Path.GetFileNameWithoutExtension(f)).Count > 0) continue;
                 try { Process.Start(new ProcessStartInfo(f) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(f) }); }
                 catch (Exception) { failed.Add(Path.GetFileNameWithoutExtension(f)); }
             }
-            foreach (var n in new[] { "Alimentation", "Minuteur", "Fermees", "Active", "Auto", "Debut" }) Drop(n);
+            foreach (var n in new[] { "Alimentation", "Minuteur", "Fermees", "Active", "Auto", "Debut", "Ecrans", "Jeu" }) Drop(n);
             return failed;
         }
     }

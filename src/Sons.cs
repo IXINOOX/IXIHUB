@@ -60,6 +60,10 @@ namespace IXIHUB
             return Wav(s, 0.30);
         }
 
+        // Début et fin d'un test de FPS : deux notes qui montent, puis trois qui descendent.
+        public static byte[] Begin() { var s = new double[(int)(0.5 * Rate)]; Tone(s, 0, 660, 1, 0.06, 1); Tone(s, 0.14, 990, 1, 0.06, 1); return Wav(s, 0.35); }
+        public static byte[] End() { var s = new double[(int)(0.7 * Rate)]; Tone(s, 0, 990, 1, 0.06, 1); Tone(s, 0.14, 830, 1, 0.06, 1); Tone(s, 0.28, 660, 1, 0.07, 1); return Wav(s, 0.35); }
+
         // Note qui s'éteint ; "rise" est le rapport entre la hauteur de fin et celle de départ.
         static void Tone(double[] s, double at, double hz, double rise, double decay, double level)
         {

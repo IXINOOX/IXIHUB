@@ -64,6 +64,18 @@ namespace IXIHUB
             return l;
         }
 
+        // Fréquences possibles à la taille actuelle, de la plus haute à la plus basse.
+        public static List<int> Rates(string device)
+        {
+            var l = new List<int>();
+            var now = NewMode();
+            if (!EnumDisplaySettingsW(device, -1, ref now)) return l;
+            var m = NewMode();
+            for (int n = 0; EnumDisplaySettingsW(device, n, ref m); n++, m = NewMode())
+                if (m.Width == now.Width && m.Height == now.Height && m.Bits == now.Bits && (m.Flags & 2) == 0 && !l.Any(x => Math.Abs(x - (int)m.Frequency) <= 1)) l.Add((int)m.Frequency);
+            return l.OrderByDescending(x => x).ToList();
+        }
+
         // save = false : essai, oublié au prochain redémarrage si rien ne le confirme.
         public static bool SetHz(string device, int hz, bool save)
         {

@@ -15,7 +15,8 @@ namespace IXIHUB
     class OverlayWindow : WF.Form
     {
         const int WS_EX_LAYERED = 0x80000, WS_EX_TRANSPARENT = 0x20, WS_EX_TOOLWINDOW = 0x80, WS_EX_NOACTIVATE = 0x8000000, WS_EX_TOPMOST = 0x8;
-        const int ShowHideId = 0x4A4F, MoveId = 0x4A50;       // Ctrl+Alt+O, Ctrl+Alt+P
+        const int ShowHideId = 0x4A4F, MoveId = 0x4A50, NextId = 0x4A51;       // Ctrl+Alt+O, Ctrl+Alt+P, Ctrl+Alt+S
+        const string MoveText = "Glisse pour déplacer · Ctrl+Alt+P pour figer";
         static readonly D.Color Key = D.Color.FromArgb(1, 2, 3);       // couleur rendue invisible
 
         [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
@@ -86,7 +87,7 @@ namespace IXIHUB
             bar.ForeColor = D.Color.FromArgb(244, 245, 242);
             bar.Font = new D.Font("Segoe UI", 9f, D.FontStyle.Bold);
             bar.TextAlign = D.ContentAlignment.MiddleCenter;
-            bar.Text = "Glisse pour déplacer · Ctrl+Alt+P pour figer";
+            bar.Text = MoveText;
             bar.Cursor = WF.Cursors.SizeAll;
             bar.MouseDown += (s, e) => { if (e.Button == WF.MouseButtons.Left) { ReleaseCapture(); SendMessage(Handle, 0xA1, new IntPtr(2), IntPtr.Zero); } };
 
@@ -116,6 +117,8 @@ namespace IXIHUB
             base.OnLoad(e);
             RegisterHotKey(Handle, ShowHideId, 0x0001 | 0x0002 | 0x4000, (uint)'O');
             Prefs.SetInt("OverlayRaccourciPris", RegisterHotKey(Handle, MoveId, 0x0001 | 0x0002 | 0x4000, (uint)'P') ? 0 : 1);
+            Prefs.SetInt("OverlayRaccourciSalonPris", RegisterHotKey(Handle, NextId, 0x0001 | 0x0002 | 0x4000, (uint)'S') ? 0 : 1);
+            Prefs.SetText(Present.Pref, "");
             var ui = SynchronizationContext.Current;
             stopWait = ThreadPool.RegisterWaitForSingleObject(stop, (o, t) => ui.Post(_ => Close(), null), null, -1, true);
             reload = new EventWaitHandle(false, EventResetMode.AutoReset, OverlaySettings.ReloadName);
@@ -190,8 +193,31 @@ namespace IXIHUB
                 int id = m.WParam.ToInt32();
                 if (id == ShowHideId) { hiddenByKey = !hiddenByKey; UpdateVisibility(); }
                 if (id == MoveId) SetEditing(!editing);
+                if (id == NextId) NextChannel();
             }
             base.WndProc(ref m);
+        }
+
+        // Salon favori suivant ; son nom s'affiche deux secondes.
+        WF.Timer nameTimer;
+        void NextChannel()
+        {
+            if (cfg == null || editing) return;
+            var next = Kept.NextChannel(cfg.Link);
+            if (next == null) return;
+            Prefs.SetText("OverlayLien", next.Value);
+            hiddenByKey = false;
+            Apply();
+            bar.Text = "Salon : " + next.Name;
+            bar.Visible = true;
+            bar.BringToFront();
+            if (nameTimer == null)
+            {
+                nameTimer = new WF.Timer { Interval = 2000 };
+                nameTimer.Tick += (s, e) => { nameTimer.Stop(); bar.Text = MoveText; if (!editing) bar.Visible = false; };
+            }
+            nameTimer.Stop();
+            nameTimer.Start();
         }
 
         void SetEditing(bool on)
@@ -217,7 +243,9 @@ namespace IXIHUB
         void Apply()
         {
             if (!ready) return;
+            string before = cfg == null ? null : cfg.Link;
             cfg = OverlaySettings.Load();
+            if (before != null && before != cfg.Link) Prefs.SetText(Present.Pref, "");       // autre salon, autres personnes
             demoUntil = cfg.DemoUntil;
             Place();
             string css = cfg.Css();
@@ -366,6 +394,22 @@ namespace IXIHUB
 
         void Say(string text) { if (text != notice) { notice = text; Prefs.SetText("OverlayAvis", text); } }
 
+        const string WhoScript = "(function(){return Array.prototype.map.call(document.querySelectorAll('li.voice_state[data-userid]'),function(l){var n=l.querySelector('.voice_username');return l.getAttribute('data-userid')+'|'+(n?n.textContent:'').replace(/[\\r\\n|]/g,' ').slice(0,40);}).join('\\n');})()";
+
+        // Note qui est là, pour que la page d'IXIHUB propose leur photo et leur pseudo.
+        async void Who()
+        {
+            if (cfg == null || !cfg.Voice || !shown || ShowingDemo || voice.CoreWebView2 == null) return;
+            string link = cfg.Link, json;
+            try { json = await voice.CoreWebView2.ExecuteScriptAsync(WhoScript); }
+            catch (Exception) { return; }       // page en train de se recharger
+            if (crashed || IsDisposed || ShowingDemo || cfg.Link != link || string.IsNullOrEmpty(json) || json == "null") return;
+            string now = new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<string>(json), before = Prefs.Text(Present.Pref) ?? "";
+            if (string.IsNullOrEmpty(now)) return;
+            string all = Present.Merge(before, now);
+            if (all != before) Prefs.SetText(Present.Pref, all);
+        }
+
         async void Watch()
         {
             if (!ready || crashed || cfg == null) return;
@@ -374,7 +418,8 @@ namespace IXIHUB
                 DateTime at;
                 if (retryAt.TryGetValue(w, out at) && DateTime.Now >= at) { retryAt.Remove(w); Again(w); }
             }
-            if (++seconds % 15 != 0) return;
+            if (++seconds % 5 == 0) Who();
+            if (seconds % 15 != 0) return;
             if (!cfg.HasLink || ShowingDemo) { absentChecks = 0; Say(""); return; }
             bool open = DiscordRunning();
             // Discord vient d'être ouvert : il lui faut un moment avant de répondre à StreamKit.
@@ -425,6 +470,9 @@ namespace IXIHUB
             if (reloadWait != null) reloadWait.Unregister(null);
             if (reload != null) reload.Dispose();
             Prefs.SetText("OverlayAvis", "");
+            Prefs.SetText(Present.Pref, "");
+            if (nameTimer != null) nameTimer.Dispose();
+            UnregisterHotKey(Handle, NextId);
             UnregisterHotKey(Handle, ShowHideId);
             UnregisterHotKey(Handle, MoveId);
             voice.Dispose(); chat.Dispose();
