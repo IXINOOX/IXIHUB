@@ -64,22 +64,6 @@ namespace IXIHUB
             if (knob != null) Move(knob).BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(from, 0, TimeSpan.FromMilliseconds(180)) { EasingFunction = Ease });
         }
 
-        // ---- Cartes : "area" reste immobile et reçoit la souris, "card" se soulève. Sinon la carte fuirait la souris sur son bord bas.
-        public static void Lift(Border area, Border card)
-        {
-            Color rest = ((SolidColorBrush)Ui.B("Card")).Color, hover = ((SolidColorBrush)Ui.B("CardHover")).Color;
-            var brush = new SolidColorBrush(rest);
-            card.Background = brush;
-            MouseEventHandler go = (s, e) =>
-            {
-                bool up = On && area.IsMouseOver;
-                Move(card).BeginAnimation(TranslateTransform.YProperty, To(up ? -3 : 0, 160));
-                brush.BeginAnimation(SolidColorBrush.ColorProperty, new ColorAnimation(up ? hover : rest, TimeSpan.FromMilliseconds(On ? 160 : 0)));
-            };
-            area.MouseEnter += go;
-            area.MouseLeave += go;
-        }
-
         // ---- Arrivée des pages : les cartes entrent une par une, seulement quand on change de page.
         static int arrived;
         static bool arriving;

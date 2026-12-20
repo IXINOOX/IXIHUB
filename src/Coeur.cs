@@ -16,7 +16,7 @@ using System.Threading.Tasks;
 using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("IXIHUB")]
-[assembly: System.Reflection.AssemblyVersion("3.1.0.0")]
+[assembly: System.Reflection.AssemblyVersion("3.1.1.0")]
 
 namespace IXIHUB
 {

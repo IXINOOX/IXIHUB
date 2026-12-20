@@ -41,14 +41,31 @@ namespace IXIHUB
         bool editing, hiddenByKey, ready, shown, force;
         DateTime demoUntil = DateTime.MinValue;
         uint lastPid; bool lastWasDiscord;
+        D.Point editFrom;
+        bool crashed;
+        RegisteredWaitHandle stopWait, reloadWait;
+        EventWaitHandle reload;
 
         public static int Run(EventWaitHandle stop)
         {
             try { SetProcessDpiAwarenessContext(new IntPtr(-4)); } catch (EntryPointNotFoundException) { }      // net sur chaque écran
             WF.Application.EnableVisualStyles();
-            var f = new OverlayWindow(stop);
-            WF.Application.Run(f);
-            return 0;
+            // Si le moteur web plante, la fenêtre est recréée : 3 essais, puis un message clair.
+            int failures = 0;
+            while (true)
+            {
+                var since = DateTime.Now;
+                var f = new OverlayWindow(stop);
+                WF.Application.Run(f);
+                if (!f.crashed) return 0;
+                if (DateTime.Now - since > TimeSpan.FromMinutes(10)) failures = 0;
+                if (++failures > 3)
+                {
+                    Prefs.SetText("OverlayErreur", "Le moteur web s'est arrêté plusieurs fois de suite : rallume l'overlay, ou redémarre le PC si ça continue.");
+                    return 1;
+                }
+                if (stop.WaitOne(3000)) return 0;
+            }
         }
 
         OverlayWindow(EventWaitHandle stop)
@@ -80,7 +97,7 @@ namespace IXIHUB
                 Controls.Add(w);
             }
             Controls.Add(bar);
-            tick.Tick += (s, e) => UpdateVisibility();
+            tick.Tick += (s, e) => { UpdateVisibility(); Watch(); };
         }
 
         protected override WF.CreateParams CreateParams
@@ -100,9 +117,9 @@ namespace IXIHUB
             RegisterHotKey(Handle, ShowHideId, 0x0001 | 0x0002 | 0x4000, (uint)'O');
             Prefs.SetInt("OverlayRaccourciPris", RegisterHotKey(Handle, MoveId, 0x0001 | 0x0002 | 0x4000, (uint)'P') ? 0 : 1);
             var ui = SynchronizationContext.Current;
-            ThreadPool.RegisterWaitForSingleObject(stop, (o, t) => ui.Post(_ => Close(), null), null, -1, true);
-            var reload = new EventWaitHandle(false, EventResetMode.AutoReset, OverlaySettings.ReloadName);
-            ThreadPool.RegisterWaitForSingleObject(reload, (o, t) => ui.Post(_ => Apply(), null), null, -1, false);
+            stopWait = ThreadPool.RegisterWaitForSingleObject(stop, (o, t) => ui.Post(_ => Close(), null), null, -1, true);
+            reload = new EventWaitHandle(false, EventResetMode.AutoReset, OverlaySettings.ReloadName);
+            reloadWait = ThreadPool.RegisterWaitForSingleObject(reload, (o, t) => ui.Post(_ => Apply(), null), null, -1, false);
             try
             {
                 Prefs.SetText("OverlayErreur", "");
@@ -111,6 +128,7 @@ namespace IXIHUB
                 {
                     await w.EnsureCoreWebView2Async(env);
                     Lock(w.CoreWebView2);
+                    Recover(w);
                 }
                 ready = true;
             }
@@ -178,12 +196,16 @@ namespace IXIHUB
 
         void SetEditing(bool on)
         {
+            if (cfg == null) return;
             editing = on;
+            if (on) { editFrom = Location; hiddenByKey = false; }
             int ex = GetWindowLong(Handle, -20);
             SetWindowLong(Handle, -20, on ? ex & ~WS_EX_TRANSPARENT : ex | WS_EX_TRANSPARENT);
             bar.Visible = on;
-            if (!on)
+            if (!on && Location != editFrom)      // pas bougé : la position choisie reste
             {
+                cfg.Anchor = cfg.Align;
+                cfg.AnchorWidth = Width;
                 cfg.Corner = OverlaySettings.Custom;
                 cfg.X = Left; cfg.Y = Top;
                 cfg.SavePosition();
@@ -246,7 +268,7 @@ namespace IXIHUB
             int xc = cfg.Align == 1 ? (w - wc) / 2 : cfg.Align == 2 ? w - wc : 0;     // le chat suit le côté choisi
             // La barre de déplacement se pose par-dessus le bas, souvent vide : la taille ne change jamais.
             int h = Math.Max(hv + hc, (int)(60 * dpi));
-            var at = cfg.Corner == OverlaySettings.Custom ? new D.Point(cfg.X, cfg.Y) : cfg.CornerPoint(screen, w, h, (int)(16 * dpi));
+            var at = cfg.Corner == OverlaySettings.Custom ? new D.Point(cfg.CustomX(w), cfg.Y) : cfg.CornerPoint(screen, w, h, (int)(16 * dpi));
             if (cfg.Corner == OverlaySettings.Custom && !OnSomeScreen(new D.Rectangle(at, new D.Size(w, h)))) at = cfg.CornerPoint(screen, w, h, (int)(16 * dpi));
             bool resized = Width != w || Height != h;
             // La fenêtre d'abord, puis les zones web : jamais une zone web plus grande que sa fenêtre.
@@ -299,6 +321,91 @@ namespace IXIHUB
             if (want) { if (!Visible) Show(); } else Hide();
         }
 
+        // ----- Reprise automatique -----
+
+        readonly System.Collections.Generic.Dictionary<WebView2, DateTime> retryAt = new System.Collections.Generic.Dictionary<WebView2, DateTime>();
+        readonly System.Collections.Generic.Dictionary<WebView2, int> retries = new System.Collections.Generic.Dictionary<WebView2, int>();
+
+        void Recover(WebView2 w)
+        {
+            w.CoreWebView2.NavigationCompleted += (o, e) =>
+            {
+                if (e.IsSuccess) { retryAt.Remove(w); retries.Remove(w); return; }
+                if (e.WebErrorStatus == CoreWebView2WebErrorStatus.OperationCanceled) return;       // remplacée par une autre page
+                int n;
+                retries.TryGetValue(w, out n);
+                retries[w] = n + 1;
+                retryAt[w] = DateTime.Now.AddSeconds(Math.Min(60, 5 * (n + 1)));
+            };
+            w.CoreWebView2.ProcessFailed += (o, e) =>
+            {
+                if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited)
+                {
+                    if (crashed) return;
+                    crashed = true;
+                    BeginInvoke((Action)Close);
+                }
+                else if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited) retryAt[w] = DateTime.Now.AddSeconds(2);
+            };
+        }
+
+        void Again(WebView2 w)
+        {
+            string key;
+            if (w.CoreWebView2 != null && loaded.TryGetValue(w, out key) && key.StartsWith("https:")) w.CoreWebView2.Navigate(key.Substring(0, key.IndexOf('|')));
+        }
+
+        // '' : rien à signaler. « absent » : pas de salon affiché. « change » : la page n'a plus la forme attendue.
+        const string Check = "(function(){var v=document.querySelector('.voice_container');if(!v)return document.querySelector('[class*=Voice_]')?'change':'absent';" +
+            "var u=v.querySelector('ul.voice_states');if(!u)return 'change';var l=u.querySelector('li');if(!l)return '';" +
+            "return l.matches('.voice_state[data-userid]')&&l.querySelector('.voice_avatar')?'':'change';})()";
+
+        int seconds, absentChecks;
+        bool? discordOpen;
+        string notice = "";
+
+        void Say(string text) { if (text != notice) { notice = text; Prefs.SetText("OverlayAvis", text); } }
+
+        async void Watch()
+        {
+            if (!ready || crashed || cfg == null) return;
+            foreach (var w in new[] { voice, chat })
+            {
+                DateTime at;
+                if (retryAt.TryGetValue(w, out at) && DateTime.Now >= at) { retryAt.Remove(w); Again(w); }
+            }
+            if (++seconds % 15 != 0) return;
+            if (!cfg.HasLink || ShowingDemo) { absentChecks = 0; Say(""); return; }
+            bool open = DiscordRunning();
+            // Discord vient d'être ouvert : il lui faut un moment avant de répondre à StreamKit.
+            if (open && discordOpen == false) { retryAt[voice] = retryAt[chat] = DateTime.Now.AddSeconds(20); absentChecks = 0; }
+            discordOpen = open;
+            if (!open) { Say("En marche, mais Discord est fermé : l'overlay reviendra tout seul quand tu l'ouvriras."); return; }
+            if (retries.ContainsKey(voice) || retries.ContainsKey(chat)) { Say("StreamKit, l'outil de Discord, ne répond pas : IXIHUB réessaie tout seul. Vérifie ta connexion."); return; }
+            if (!cfg.Voice || cfg.VoiceUrl() == null) { Say(""); return; }
+            string state;
+            try { state = (await voice.CoreWebView2.ExecuteScriptAsync(Check) ?? "").Trim('"'); }
+            catch (Exception) { return; }       // page ou moteur en train de redémarrer : on revérifie dans 15 s
+            if (crashed || IsDisposed || ShowingDemo) return;
+            if (state == "change") { absentChecks = 0; Say("Discord a modifié la page de StreamKit : l'affichage peut être abîmé. Regarde si une mise à jour d'IXIHUB existe."); return; }
+            if (state != "absent") { absentChecks = 0; Say(""); return; }
+            absentChecks++;
+            // Deux essais seulement (1 min, 5 min) : recharger sans fin pourrait redemander l'autorisation en boucle.
+            if (absentChecks == 4 || absentChecks == 20) Again(voice);
+            if (absentChecks >= 4) Say("StreamKit n'affiche pas ton salon : regarde si Discord te demande de l'autoriser, et vérifie le lien du salon.");
+        }
+
+        static bool DiscordRunning()
+        {
+            foreach (var name in new[] { "Discord", "DiscordPTB", "DiscordCanary" })
+            {
+                var all = Process.GetProcessesByName(name);
+                foreach (var p in all) p.Dispose();
+                if (all.Length > 0) return true;
+            }
+            return false;
+        }
+
         bool DiscordInFront()
         {
             uint pid;
@@ -314,6 +421,10 @@ namespace IXIHUB
         protected override void OnFormClosed(WF.FormClosedEventArgs e)
         {
             tick.Stop();
+            if (stopWait != null) stopWait.Unregister(null);
+            if (reloadWait != null) reloadWait.Unregister(null);
+            if (reload != null) reload.Dispose();
+            Prefs.SetText("OverlayAvis", "");
             UnregisterHotKey(Handle, ShowHideId);
             UnregisterHotKey(Handle, MoveId);
             voice.Dispose(); chat.Dispose();

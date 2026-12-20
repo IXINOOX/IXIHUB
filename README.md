@@ -2,6 +2,8 @@
 
 Un optimiseur Windows simple, gratuit et en français. Un seul fichier, rien à installer.
 
+**Nouveau en 3.1.1** : toutes les pages sont plus simples, avec l'essentiel en haut et des onglets courts. L'overlay Discord est plus solide.
+
 ![Page Écran et carte graphique](captures/ecran.png)
 
 ## Télécharger
@@ -33,7 +35,7 @@ Testé sur un seul PC, sous Windows 11 64 bits.
 
 **Sécurité** : vérifie les protections de Windows et les traces d'infection courantes. Cela ne remplace pas un antivirus.
 
-**Paramètres** (nouveau en 3.0)
+**Paramètres**
 - **Mises à jour** : IXIHUB regarde ici s'il existe une nouvelle version et propose de l'installer. Le fichier est vérifié (empreinte SHA-256 et numéro de version) avant de remplacer l'ancien.
 - **Icône près de l'horloge** : température de la carte graphique, état d'Internet et session de jeu, sans ouvrir IXIHUB.
 - **Raccourci Ctrl+Alt+J** : démarre ou termine la session de jeu.
@@ -49,7 +51,7 @@ Testé sur un seul PC, sous Windows 11 64 bits.
 
 L'overlay utilise **StreamKit**, l'outil officiel de Discord, affiché avec WebView2 (le moteur web de Microsoft, déjà présent sur Windows 11). Il suit un salon précis : colle son lien dans la page « Overlay Discord ». IXIHUB ne lit jamais ton compte ni ton mot de passe Discord ; la première fois, Discord te demande d'autoriser StreamKit.
 
-![Page Surveillance](captures/surveillance.png)
+![Page Nettoyage du disque](captures/nettoyage.png)
 
 ## À savoir avant de l'utiliser
 
@@ -59,7 +61,7 @@ L'overlay utilise **StreamKit**, l'outil officiel de Discord, affiché avec WebV
 - Les gains dépendent du PC. Aucun réglage ne promet « +50 FPS ».
 - IXIHUB n'envoie aucune donnée sur toi. Le diagnostic et la surveillance contactent des serveurs publics (Cloudflare, Google, Quad9, OVH, Hetzner, Microsoft) pour mesurer la connexion. La recherche de mise à jour contacte GitHub ; elle se coupe dans Paramètres. L'overlay affiche seulement des pages de streamkit.discord.com.
 
-**Pour le supprimer** : coupe « Session automatique », « Surveiller la connexion », « Garder le minuteur précis », « Icône près de l'horloge » et « Overlay activé » s'ils sont actifs, annule les réglages que tu ne veux pas garder, puis supprime `IXIHUB.exe`.
+**Pour le supprimer** : coupe « Session automatique », « Surveiller la connexion », « Minuteur précis », « Icône près de l'horloge » et l'overlay Discord s'ils sont actifs, annule les réglages que tu ne veux pas garder, puis supprime `IXIHUB.exe`.
 
 ## Compiler soi-même
 

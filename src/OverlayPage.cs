@@ -1,4 +1,4 @@
-﻿// Overlay Discord : réglages, lancement du processus « --overlay » et page de l'appli.
+﻿// Overlay Discord : réglages et lancement du processus « --overlay ».
 // Rien ici n'utilise WebView2 directement : l'appli principale ne charge pas le moteur web.
 using System;
 using System.Globalization;
@@ -30,7 +30,7 @@ namespace IXIHUB
 
         public string Link, ChatLink;
         public bool Voice, Chat, Speaking, HideMe, HideMuted, Names, HideOnDiscord;
-        public int Fade, Background, Scale, Screen, Corner, X, Y, When, Color;
+        public int Fade, Background, Scale, Screen, Corner, X, Y, When, Color, Anchor, AnchorWidth;
         public DateTime DemoUntil;
 
         public static OverlaySettings Load()
@@ -54,6 +54,8 @@ namespace IXIHUB
             c.Corner = Math.Max(0, Math.Min(Custom, Prefs.Int("OverlayCoin", 0)));
             c.X = Prefs.Int("OverlayX", 0);
             c.Y = Prefs.Int("OverlayY", 0);
+            c.Anchor = Math.Max(0, Math.Min(2, Prefs.Int("OverlayAncre", c.Row ? 1 : 0)));
+            c.AnchorWidth = Math.Max(0, Prefs.Int("OverlayAncreLargeur", 0));
             c.When = Math.Max(0, Math.Min(1, Prefs.Int("OverlayQuand", 0)));
             c.Color = Prefs.Color;
             c.Shape = Math.Max(0, Math.Min(Shapes.Length - 1, Prefs.Int("OverlayForme", 0)));
@@ -67,7 +69,7 @@ namespace IXIHUB
 
         static int Pick(int[] allowed, int v, int def) { return allowed.Contains(v) ? v : def; }
 
-        public void SavePosition() { Prefs.SetInt("OverlayCoin", Corner); Prefs.SetInt("OverlayX", X); Prefs.SetInt("OverlayY", Y); }
+        public void SavePosition() { Prefs.SetInt("OverlayCoin", Corner); Prefs.SetInt("OverlayX", X); Prefs.SetInt("OverlayY", Y); Prefs.SetInt("OverlayAncre", Anchor); Prefs.SetInt("OverlayAncreLargeur", AnchorWidth); }
 
         // Lien copié dans Discord : https://discord.com/channels/<serveur>/<salon>
         static readonly Regex LinkPattern = new Regex(@"^https://(?:(?:ptb|canary)\.)?discord(?:app)?\.com/channels/(\d{15,22})/(\d{15,22})/?$", RegexOptions.IgnoreCase);
@@ -111,7 +113,7 @@ namespace IXIHUB
         public int Shape, Anim, Ring;
         public bool Dim, Row;
         public int AvatarSize;
-        public static readonly string[] AvatarNames = { "Petits", "Normaux", "Grands" }, Layouts = { "Liste", "Rangée" };
+        public static readonly string[] AvatarNames = { "Petites", "Normales", "Grandes" };
         public static readonly int[] AvatarSizes = { 28, 40, 75 };
         int Avatar { get { return AvatarSizes[AvatarSize]; } }
         int Slot { get { return Math.Max(Avatar, 64) + 16; } }
@@ -119,26 +121,30 @@ namespace IXIHUB
         // Taille de la zone vocale, en pixels à 100 % : liste haute et étroite, ou rangée large et basse.
         public int VoiceWidth { get { return Row ? 8 * Slot + 16 : BaseWidth; } }
         public int VoiceHeight { get { return Row ? Avatar + 32 + (Names ? 34 : 0) : 6 * (Avatar + 12) + 16; } }
-        public int Align { get { return Corner == 6 || Corner == 7 ? 1 : Corner == 1 || Corner == 3 || Corner == 5 ? 2 : 0; } }    // 0 gauche, 1 milieu, 2 droite
+        // Placé à la souris : garde l'alignement d'avant, et le même point fixe si la largeur change ensuite.
+        public int CustomX(int width) { return X + (AnchorWidth > 0 ? (AnchorWidth - width) * Anchor / 2 : 0); }
+        public int Align { get { return Corner == Custom ? Anchor : Corner == 6 || Corner == 7 ? 1 : Corner == 1 || Corner == 3 || Corner == 5 ? 2 : 0; } }    // 0 gauche, 1 milieu, 2 droite
 
-        // Préréglage « Rangée de cartes » : comme les overlays de streamers, une carte par personne.
-        public static void CardsPreset()
+        // Modèles en un clic : 0 liste, 1 rangée, 2 cartes de streamer. Ne touche ni aux personnes affichées ni aux textes.
+        static readonly int[][] Looks = { new[] { 0, 1, 0, 0, 0, 0 }, new[] { 1, 1, 0, 0, 0, 0 }, new[] { 1, 2, 1, 4, 1, 1 } };
+        public int Look      // -1 : réglé à la main
         {
-            Prefs.SetInt("OverlayDisposition", 1); Prefs.SetInt("OverlayAvatar", 2); Prefs.SetInt("OverlayForme", 1);
-            Prefs.SetInt("OverlayAnimation", 4); Prefs.SetInt("OverlayCouleurAnim", 1); Prefs.SetInt("OverlayGriser", 1);
-            Prefs.SetInt("OverlayParle", 0); Prefs.SetInt("OverlayPseudos", 1); Prefs.SetInt("OverlayFond", 90);
-            Prefs.SetInt("OverlayCoin", 7);      // en bas au milieu, comme la barre des tâches
+            get
+            {
+                var now = new[] { Row ? 1 : 0, AvatarSize, Shape, Anim, Ring, Dim ? 1 : 0 };
+                return Array.FindIndex(Looks, l => l.SequenceEqual(now));
+            }
+        }
+        public static void SetLook(int n)
+        {
+            var keys = new[] { "OverlayDisposition", "OverlayAvatar", "OverlayForme", "OverlayAnimation", "OverlayCouleurAnim", "OverlayGriser" };
+            for (int i = 0; i < keys.Length; i++) Prefs.SetInt(keys[i], Looks[n][i]);
+            int corner = Prefs.Int("OverlayCoin", 0);
+            if (n == 0 && (corner == 6 || corner == 7)) Prefs.SetInt("OverlayCoin", corner == 6 ? 0 : 4);      // une liste se lit mieux sur un bord
+            if (n > 0 && corner != Custom && corner != 6) Prefs.SetInt("OverlayCoin", 7);                      // une rangée : en bas au milieu
         }
 
-        public static void ListPreset()
-        {
-            Prefs.SetInt("OverlayDisposition", 0); Prefs.SetInt("OverlayAvatar", 1); Prefs.SetInt("OverlayForme", 0);
-            Prefs.SetInt("OverlayAnimation", 0); Prefs.SetInt("OverlayCouleurAnim", 0); Prefs.SetInt("OverlayGriser", 0);
-            Prefs.SetInt("OverlayParle", 1); Prefs.SetInt("OverlayPseudos", 1); Prefs.SetInt("OverlayFond", 60);
-            if (Prefs.Int("OverlayCoin", 0) == 6 || Prefs.Int("OverlayCoin", 0) == 7) Prefs.SetInt("OverlayCoin", 0);
-        }
-
-        string Accent { get { return Ring == 1 ? "#3BA55D" : Ring == 2 ? "#FFFFFF" : Palette.Hex(Color); } }
+        public string Accent { get { return Ring == 1 ? "#3BA55D" : Ring == 2 ? "#FFFFFF" : Palette.Hex(Color); } }
 
         string AccentA(double alpha)
         {
@@ -171,6 +177,7 @@ namespace IXIHUB
                          ".voice_username{margin:7px 0 0 0!important;padding:0!important;text-align:center!important;max-width:" + w + "px!important;width:auto!important}" +
                          ".voice_username span{display:inline-block!important;max-width:" + (w - 4) + "px!important;overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important;vertical-align:top;font-weight:700!important}");
             }
+            s.Append(Crowd());
             const string sp = ".wrapper_speaking .voice_avatar";
             switch (Anim)
             {
@@ -195,6 +202,19 @@ namespace IXIHUB
             if (HideMe) s.Append(".is_widget_owner{display:none!important}");
             if (HideMuted) s.Append(".self_mute,.mute,.self_deaf,.deaf{display:none!important}");
             return s.ToString();
+        }
+
+        // Beaucoup de monde : tout rétrécit pour tenir dans la même zone (32 personnes en rangée, 24 en liste).
+        string Crowd()
+        {
+            const string ul = "ul.voice_states:has(>li:nth-child(";
+            if (Row)
+                return "li.voice_state{flex:none!important}" + ul + "9)){zoom:.666}" +
+                       ul + "13)){zoom:.5;flex-wrap:wrap!important;align-content:flex-start!important}";
+            return ul + "7)){zoom:.666}" + ul + "10)){zoom:.5}" +
+                   ul + "13)){display:flex!important;flex-direction:column!important;flex-wrap:wrap!important;align-content:flex-start!important;box-sizing:border-box!important;height:" + 2 * VoiceHeight + "px!important}" +
+                   ul + "13))>li{flex:none!important;width:300px!important}" +
+                   ul + "13)) .voice_username span{display:inline-block;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle}";
         }
 
         // Aperçu avec de faux pseudos : même apparence et mêmes options que StreamKit.
@@ -434,262 +454,6 @@ namespace IXIHUB
         {
             foreach (var e in List().Where(x => x.Id == id)) if (e.Ext != "" && File.Exists(FileOf(e))) File.Delete(FileOf(e));
             Save(List().Where(e => e.Id != id));
-        }
-    }
-
-    public class OverlayPage : PageBase
-    {
-        readonly CheckBox on = Ui.Switch("Overlay activé", false);
-        readonly TextBlock status = Ui.T("", 12.5, "Soft");
-        readonly TextBox link = Box(), chatLink = Box();
-        readonly TextBlock linkText = Ui.T("", 12.5, "Soft");
-        readonly StackPanel choices = new StackPanel();
-
-        public OverlayPage() : base("Overlay Discord", "Qui parle et les nouveaux messages, par-dessus tes jeux. Transparent, et la souris passe au travers.")
-        {
-            Actions.Children.Add(Ui.Btn("Aperçu 20 s", "", false, Preview));
-            Body.Children.Add(Ui.Card(Ui.Line(null, Ui.Stack(Ui.T("Overlay", 14, "Text", true), status), on), 14));
-            on.Click += (s, e) => Host.Do(SetOn);
-
-            Section("Salon Discord");
-            var save = Ui.Btn("Enregistrer", null, true, () => Host.Do(SaveLinks));
-            Body.Children.Add(Ui.Card(Ui.Stack(
-                Ui.T("Lien du salon vocal", 14, "Text", true),
-                Ui.T("Dans Discord : clic droit sur le salon vocal, puis « Copier le lien ». Colle-le ici.", 12.5, "Soft"),
-                Ui.At(link, 0, 10, 0, 0),
-                Ui.At(Ui.T("Salon du chat (facultatif, sinon le chat du salon vocal)", 13, "Text", true), 0, 14, 0, 0),
-                Ui.At(chatLink, 0, 6, 0, 0),
-                Ui.At(Ui.Line(null, linkText, save), 0, 12, 0, 0),
-                Ui.At(Ui.T("Discord doit être ouvert sur ce PC. La première fois, Discord te demande d'autoriser StreamKit, son outil officiel : accepte. IXIHUB ne lit jamais ton compte.", 12.5, "Soft"), 0, 10, 0, 0)), 14));
-
-            Body.Children.Add(choices);
-            Build();
-        }
-
-        static TextBox Box()
-        {
-            return new TextBox { FontSize = 13, Padding = new Thickness(8, 6, 8, 6), Background = Ui.B("Page"), Foreground = Ui.B("Text"), CaretBrush = Ui.B("Text"), BorderBrush = Ui.B("Line"), BorderThickness = new Thickness(1) };
-        }
-
-        void Section(string title) { Body.Children.Add(Ui.At(Ui.T(title, 15, "Text", true), 0, 14, 0, 10)); }
-
-        void Build()
-        {
-            var c = OverlaySettings.Load();
-            choices.Children.Clear();
-            Head("Ce qui s'affiche");
-            Toggle("Qui parle", "Le salon vocal : avatar et pseudo.", "OverlayVoix", c.Voice);
-            Toggle("Seulement ceux qui parlent", "Sinon tout le salon. Rien ne s'affiche quand personne ne parle.", "OverlayParle", c.Speaking);
-            Toggle("Me cacher moi-même", "Tu ne te vois pas dans la liste.", "OverlayCacherMoi", c.HideMe);
-            Toggle("Cacher les micros coupés", "Les gens muets ou en sourdine disparaissent.", "OverlayCacherMuets", c.HideMuted);
-            Toggle("Afficher les pseudos", "Sinon seulement les avatars.", "OverlayPseudos", c.Names);
-            Toggle("Nouveaux messages", "Le chat du salon, sous la liste vocale.", "OverlayChat", c.Chat);
-            Pick("Effacer les messages après", new[] { "Jamais", "10 s", "30 s", "1 min" }, Array.IndexOf(OverlaySettings.Fades, c.Fade), i => Prefs.SetInt("OverlayEffacer", OverlaySettings.Fades[i]));
-
-            Head("Apparence");
-            Pick("Taille", OverlaySettings.Scales.Select(v => v + " %").ToArray(), Array.IndexOf(OverlaySettings.Scales, c.Scale), i => Prefs.SetInt("OverlayTaille", OverlaySettings.Scales[i]));
-            Pick("Fond derrière les pseudos", new[] { "Invisible", "Léger", "Moyen", "Foncé" }, Array.IndexOf(OverlaySettings.Backgrounds, c.Background), i => Prefs.SetInt("OverlayFond", OverlaySettings.Backgrounds[i]));
-
-            Head("Avatars et animation");
-            var presets = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
-            presets.Children.Add(Ui.At(Ui.Btn("Rangée de cartes", "", true, () => { OverlaySettings.CardsPreset(); Changed(); Host.Say("Rangée de cartes : grands avatars côte à côte, pseudo dessous, assombris quand ils ne parlent pas. « Aperçu 20 s » pour voir."); }), -8, 0, 8, 6));
-            presets.Children.Add(Ui.At(Ui.Btn("Liste discrète", "", false, () => { OverlaySettings.ListPreset(); Changed(); Host.Say("Liste discrète : petits ronds l'un sous l'autre, seulement ceux qui parlent."); }), -8, 0, 8, 6));
-            choices.Children.Add(Ui.Card(Ui.Stack(Ui.T("Styles tout prêts", 14, "Text", true), Ui.T("Un clic règle tout d'un coup. Tu peux ensuite changer chaque détail plus bas.", 12.5, "Soft"), presets), 14));
-            Pick("Disposition", new[] { "Liste (l'un sous l'autre)", "Rangée (côte à côte, pseudo dessous)" }, c.Row ? 1 : 0, i => Prefs.SetInt("OverlayDisposition", i));
-            Pick("Taille des photos de profil", OverlaySettings.AvatarNames, c.AvatarSize, i => Prefs.SetInt("OverlayAvatar", i));
-            Pick("Forme des photos de profil", OverlaySettings.Shapes, c.Shape, i => Prefs.SetInt("OverlayForme", i));
-            Pick("Animation quand quelqu'un parle", OverlaySettings.Anims, c.Anim, i => Prefs.SetInt("OverlayAnimation", i));
-            Pick("Couleur de l'animation", OverlaySettings.RingColors, c.Ring, i => Prefs.SetInt("OverlayCouleurAnim", i));
-            Toggle("Griser ceux qui ne parlent pas", "Les autres sont assombris : on voit tout de suite qui parle.", "OverlayGriser", c.Dim);
-            choices.Children.Add(Ui.Card(Ui.T("« Aperçu 20 s », en haut, montre le résultat avec de faux pseudos. La couleur d'IXIHUB se choisit dans Paramètres.", 12.5, "Soft"), 14));
-
-            Head("Photos et pseudos perso");
-            var list = new StackPanel();
-            foreach (var e in CustomAvatars.List())
-            {
-                var entry = e;
-                UIElement pic = Ui.Icon("", 20, "Soft");
-                if (e.Ext != "") try
-                {
-                    var bi = new System.Windows.Media.Imaging.BitmapImage();
-                    bi.BeginInit(); bi.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad; bi.UriSource = new Uri(CustomAvatars.FileOf(e)); bi.DecodePixelWidth = 80; bi.EndInit();
-                    pic = new Border { Width = 40, Height = 40, CornerRadius = new CornerRadius(8), Background = new ImageBrush(bi) { Stretch = Stretch.UniformToFill } };
-                }
-                catch (Exception) { }
-                ((FrameworkElement)pic).Margin = new Thickness(0, 0, 12, 0);
-                var remove = Ui.Btn("Retirer", null, false, () => { CustomAvatars.Remove(entry.Id); Changed(); Host.Say("Retiré : sa photo et son pseudo Discord reviennent."); });
-                string what = (e.Ext == "gif" ? "GIF animé" : e.Ext == "png" ? "photo perso" : "photo Discord") + " · " + (e.Name != "" ? "pseudo perso" : "pseudo Discord");
-                list.Children.Add(Ui.At(Ui.Line(pic, Ui.Stack(Ui.T(e.Name != "" ? e.Name : "Pseudo inchangé", 13.5, "Text", true), Ui.T("Identifiant " + e.Id + " · " + what, 12, "Soft")), remove), 0, 0, 0, 8));
-            }
-            if (list.Children.Count == 0) list.Children.Add(Ui.At(Ui.T("Aucune pour l'instant.", 12.5, "Soft"), 0, 0, 0, 8));
-            var who = Box(); var label = Box();
-            var rename = Ui.Btn("Changer seulement le pseudo", null, false, () =>
-            {
-                string id = (who.Text ?? "").Trim();
-                if (!CustomAvatars.ValidId(id)) { Host.Say("Colle d'abord l'identifiant Discord de la personne : un nombre de 15 à 22 chiffres."); return; }
-                if (string.IsNullOrWhiteSpace(label.Text)) { Host.Say("Écris le pseudo à afficher."); return; }
-                CustomAvatars.SetName(id, label.Text); Changed(); Host.Say("Pseudo changé. « Aperçu 20 s » pour le voir.");
-            });
-            var add = Ui.Btn("Choisir une image", "", true, () => Host.Do(() => AddAvatar(who.Text, label.Text)));
-            choices.Children.Add(Ui.Card(Ui.Stack(
-                Ui.T("Changer la photo ou le pseudo de quelqu'un", 14, "Text", true),
-                Ui.T("Ils s'affichent à la place des vrais, dans l'overlay, l'aperçu et OBS. Seulement chez toi : rien ne change sur Discord.", 12.5, "Soft"),
-                Ui.At(list, 0, 12, 0, 4),
-                Ui.T("Identifiant Discord de la personne", 13, "Text", true),
-                Ui.T("Dans Discord : Paramètres, Avancés, active « Mode développeur ». Puis clic droit sur la personne, « Copier l'identifiant de l'utilisateur ».", 12, "Soft"),
-                Ui.At(who, 0, 6, 0, 0),
-                Ui.At(Ui.T("Pseudo à afficher (vide = son vrai pseudo)", 13, "Text", true), 0, 10, 0, 0),
-                Ui.At(label, 0, 6, 0, 0),
-                Ui.At(Ui.Row(Ui.At(add, -8, 0, 8, 0), rename), 0, 12, 0, 0)), 14));
-
-            Head("Position");
-            int screens = OverlaySettings.ScreensArea().Length;
-            if (screens > 1) Pick("Écran", Enumerable.Range(1, screens).Select(n => n == 1 ? "Écran 1 (principal)" : "Écran " + n).ToArray(), Math.Min(c.Screen, screens - 1), i => { Prefs.SetInt("OverlayEcran", i); if (c.Corner == OverlaySettings.Custom) Prefs.SetInt("OverlayCoin", 0); });
-            var corners = OverlaySettings.Corners.Concat(c.Corner == OverlaySettings.Custom ? new[] { "Où tu l'as mis" } : new string[0]).ToArray();
-            Pick("Emplacement", corners, c.Corner, i => Prefs.SetInt("OverlayCoin", i));
-            choices.Children.Add(Ui.Card(Ui.T("Pour le placer à la souris : Ctrl+Alt+P, glisse la barre du bas, puis Ctrl+Alt+P pour le figer." + (Prefs.Int("OverlayRaccourciPris", 0) == 1 ? " Attention : un autre programme utilise déjà Ctrl+Alt+P." : ""), 12.5, "Soft"), 14));
-
-            Head("Pour OBS");
-            if (!c.HasLink) choices.Children.Add(Ui.Card(Ui.T("Enregistre d'abord le lien du salon : les liens pour OBS apparaîtront ici.", 12.5, "Soft"), 14));
-            else
-            {
-                var obs = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
-                if (c.VoiceUrl() != null) obs.Children.Add(Ui.At(Ui.Btn("Copier le lien vocal", "", true, () => Copy(c.VoiceUrl(), "Lien vocal copié. Dans OBS : Sources, +, Navigateur, colle-le dans « URL ». Taille conseillée : " + (c.VoiceWidth * c.Scale / 100) + " × " + (c.VoiceHeight * c.Scale / 100) + ".")), -8, 0, 8, 6));
-                obs.Children.Add(Ui.At(Ui.Btn("Copier le lien du chat", "", false, () => Copy(c.ChatUrl(), "Lien du chat copié. Dans OBS : Sources, +, Navigateur, colle-le dans « URL ». Taille conseillée : " + (OverlaySettings.BaseWidth * c.Scale / 100) + " × " + (OverlaySettings.ChatHeight * c.Scale / 100) + ".")), -8, 0, 8, 6));
-                obs.Children.Add(Ui.At(Ui.Btn("Copier le style", "", false, () => Copy(c.ObsCss(), "Style copié. Dans OBS, colle-le dans « CSS personnalisé » de la source : fond transparent, me cacher, couleur d'IXIHUB.")), -8, 0, 8, 6));
-                choices.Children.Add(Ui.Card(Ui.Stack(Ui.T("Afficher l'overlay dans ton stream", 14, "Text", true),
-                    Ui.T("Les mêmes réglages que plus haut. OBS doit tourner sur ce PC, avec Discord ouvert ; la première fois, Discord demande d'autoriser StreamKit.", 12.5, "Soft"), obs), 14));
-            }
-
-            Head("Quand l'afficher");
-            Pick("Afficher", new[] { "Tout le temps", "Pendant une session de jeu" }, c.When, i => Prefs.SetInt("OverlayQuand", i));
-            Toggle("Cacher quand Discord est devant", "Inutile de voir l'overlay par-dessus Discord lui-même.", "OverlayCacheDiscord", c.HideOnDiscord);
-            choices.Children.Add(Ui.Card(Ui.T("Ctrl+Alt+O l'affiche ou le cache à tout moment. Il apparaît sur les jeux en plein écran fenêtré (« borderless ») ; en plein écran exclusif, Windows ne laisse aucune fenêtre passer devant le jeu.", 12.5, "Soft"), 14));
-        }
-
-        async Task AddAvatar(string id, string name)
-        {
-            id = (id ?? "").Trim();
-            if (!CustomAvatars.ValidId(id)) { Host.Say("Colle d'abord l'identifiant Discord de la personne : un nombre de 15 à 22 chiffres."); return; }
-            var pick = new Microsoft.Win32.OpenFileDialog { Title = "Choisis une image", Filter = "Images|*.png;*.jpg;*.jpeg;*.gif;*.bmp" };
-            if (pick.ShowDialog() != true) return;
-            string file = pick.FileName;
-            await Host.Busy("Préparation de l'image...", () => { CustomAvatars.Add(id, name, file); return 0; });
-            Changed();
-            Host.Say("Photo ajoutée. « Aperçu 20 s » pour la voir.");
-        }
-
-        void Copy(string text, string done)
-        {
-            if (string.IsNullOrEmpty(text)) return;
-            try { Clipboard.SetText(text); Host.Say(done); }
-            catch (COMException) { Host.Say("Le presse-papiers est occupé : réessaie."); }
-        }
-
-        void Head(string title) { choices.Children.Add(Ui.At(Ui.T(title, 15, "Text", true), 0, 14, 0, 10)); }
-
-        void Toggle(string title, string text, string pref, bool value)
-        {
-            var sw = Ui.Switch(title, value);
-            sw.Click += (s, e) => { Prefs.SetInt(pref, sw.IsChecked == true ? 1 : 0); Changed(); };
-            choices.Children.Add(Ui.Card(Ui.Line(null, Ui.Stack(Ui.T(title, 14, "Text", true), Ui.T(text, 12.5, "Soft")), sw), 14));
-        }
-
-        void Pick(string title, string[] labels, int current, Action<int> set)
-        {
-            var row = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
-            for (int i = 0; i < labels.Length; i++)
-            {
-                int n = i;
-                bool sel = i == current;
-                var b = new Button { Style = Ui.S(sel ? "BtnPrimary" : "Btn"), Margin = new Thickness(0, 0, 8, 6), Content = Ui.T(labels[i], 13, sel ? "OnAccent" : "Text") };
-                System.Windows.Automation.AutomationProperties.SetName(b, title + " : " + labels[i]);
-                b.Click += (s, e) => { set(n); Changed(); };
-                row.Children.Add(b);
-            }
-            choices.Children.Add(Ui.Card(Ui.Stack(Ui.T(title, 14, "Text", true), row), 14));
-        }
-
-        void Changed()
-        {
-            OverlaySettings.Signal();
-            double y = Host == null ? 0 : ScrollOffset();
-            Build();
-            Dispatcher.BeginInvoke((Action)(() => RestoreScroll(y)), System.Windows.Threading.DispatcherPriority.Loaded);
-            Sync();
-        }
-
-        ScrollViewer Scroller()
-        {
-            DependencyObject p = this;
-            while (p != null && !(p is ScrollViewer)) p = VisualTreeHelper.GetParent(p);
-            return p as ScrollViewer;
-        }
-        double ScrollOffset() { var s = Scroller(); return s == null ? 0 : s.VerticalOffset; }
-        void RestoreScroll(double y) { var s = Scroller(); if (s != null) s.ScrollToVerticalOffset(y); }
-
-        public override Task OnShow()
-        {
-            var c = OverlaySettings.Load();
-            link.Text = c.Link;
-            chatLink.Text = c.ChatLink;
-            Sync();
-            return Task.FromResult(0);
-        }
-
-        void Sync()
-        {
-            bool running = OverlaySettings.Job.Running;
-            on.IsChecked = running;
-            var c = OverlaySettings.Load();
-            string error = Prefs.Text("OverlayErreur");
-            if (OverlaySettings.RuntimeVersion() == null) { status.Text = "Le moteur web d'Edge (WebView2) n'est pas installé : l'overlay ne peut pas marcher."; status.Foreground = Ui.B("Warn"); }
-            else if (!running && !string.IsNullOrEmpty(error)) { status.Text = error; status.Foreground = Ui.B("Warn"); }
-            else if (!running) { status.Text = "Coupé. Allumé, il démarre avec Windows et utilise environ 300 Mo de mémoire."; status.Foreground = Ui.B("Soft"); }
-            else if (!c.HasLink) { status.Text = "En marche, mais il manque le lien du salon : colle-le plus bas. « Aperçu » montre déjà à quoi il ressemble."; status.Foreground = Ui.B("Warn"); }
-            else { status.Text = "En marche. Ctrl+Alt+O pour l'afficher ou le cacher, Ctrl+Alt+P pour le déplacer."; status.Foreground = Ui.B("Good"); }
-            string g, ch;
-            bool ok = OverlaySettings.Parse(c.Link, out g, out ch);
-            linkText.Text = c.Link == "" ? "Aucun salon pour l'instant." : ok ? "Salon enregistré." : "Ce lien n'est pas un lien de salon Discord.";
-            linkText.Foreground = Ui.B(c.Link != "" && !ok ? "Warn" : "Soft");
-        }
-
-        Task SaveLinks()
-        {
-            string g, c;
-            string a = link.Text.Trim(), b = chatLink.Text.Trim();
-            if (a != "" && !OverlaySettings.Parse(a, out g, out c)) { Host.Say("Le lien du salon vocal doit ressembler à https://discord.com/channels/123.../456..."); return Task.FromResult(0); }
-            if (b != "" && !OverlaySettings.Parse(b, out g, out c)) { Host.Say("Le lien du salon du chat doit ressembler à https://discord.com/channels/123.../456..."); return Task.FromResult(0); }
-            Prefs.SetText("OverlayLien", a);
-            Prefs.SetText("OverlayLienChat", b);
-            OverlaySettings.Signal();
-            Changed();
-            Host.Say(a == "" && b == "" ? "Lien retiré." : OverlaySettings.Job.Running ? "Salon enregistré : l'overlay se recharge." : "Salon enregistré. Allume l'overlay en haut de la page.");
-            return Task.FromResult(0);
-        }
-
-        async Task SetOn()
-        {
-            bool want = on.IsChecked == true;
-            if (want && OverlaySettings.RuntimeVersion() == null) { on.IsChecked = false; Host.Say("Le moteur web d'Edge (WebView2) manque sur ce PC."); return; }
-            if (want) Prefs.SetText("OverlayErreur", "");
-            await Host.Busy(want ? "Démarrage de l'overlay..." : "Arrêt de l'overlay...", () =>
-            {
-                if (want) { OverlaySettings.Job.Start(); Thread.Sleep(1500); } else OverlaySettings.Job.Stop();
-                return 0;
-            });
-            Sync();
-            string error = Prefs.Text("OverlayErreur");
-            if (want && !string.IsNullOrEmpty(error)) Host.Say(error);
-            else Host.Say(OverlaySettings.Job.Running == want ? (want ? "Overlay allumé." + (OverlaySettings.Load().HasLink ? "" : " Colle le lien du salon pour le remplir.") : "Overlay coupé.") : "Le changement n'a pas pu être fait.");
-        }
-
-        void Preview()
-        {
-            if (!OverlaySettings.Job.Running) { Host.Say("Allume d'abord l'overlay, en haut de la page."); return; }
-            Prefs.SetText("OverlayApercu", DateTime.Now.AddSeconds(20).Ticks.ToString(CultureInfo.InvariantCulture));
-            OverlaySettings.Signal();
-            Host.Say("Aperçu pendant 20 secondes, avec de faux pseudos.");
         }
     }
 }

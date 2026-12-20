@@ -63,15 +63,6 @@ namespace IXIHUB
         public static StackPanel Stack(params UIElement[] items) { var p = new StackPanel(); foreach (var i in items) p.Children.Add(i); return p; }
         public static StackPanel Row(params UIElement[] items) { var p = new StackPanel { Orientation = Orientation.Horizontal }; foreach (var i in items) p.Children.Add(i); return p; }
 
-        public static Border Card(UIElement child, double pad = 16)
-        {
-            var card = new Border { CornerRadius = new CornerRadius(6), Padding = new Thickness(pad), Child = child };
-            var area = new Border { Background = Brushes.Transparent, Child = card, Margin = new Thickness(0, 0, 0, 8) };
-            Anim.Lift(area, card);
-            Anim.Arrives(area);
-            return area;
-        }
-
         public static Button Btn(string text, string glyph, bool primary, Action click)
         {
             string color = primary ? "OnAccent" : "Text";
@@ -87,13 +78,6 @@ namespace IXIHUB
         public static Border Chip(string text, string color = "Text")
         {
             return new Border { Background = B("Chip"), CornerRadius = new CornerRadius(4), Padding = new Thickness(7, 3, 7, 3), Margin = new Thickness(0, 0, 6, 4), Child = T(text, 11.5, color) };
-        }
-
-        public static WrapPanel Chips(string list)
-        {
-            var w = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
-            foreach (var c in list.Split('|').Where(c => c != "")) w.Children.Add(Chip(c));
-            return w;
         }
 
         // Icône à gauche, contenu au centre, commande à droite.
@@ -135,19 +119,17 @@ namespace IXIHUB
         }
     }
 
-    public abstract class PageBase : StackPanel
+    public abstract partial class PageBase : StackPanel
     {
         public MainWindow Host;
-        protected readonly StackPanel Actions = Ui.Row();
         protected readonly StackPanel Body = new StackPanel();
 
         protected PageBase(string title, string intro)
         {
             Margin = new Thickness(36, 28, 36, 28);
-            Actions.VerticalAlignment = VerticalAlignment.Top;
             var head = Ui.Stack(Ui.T(title, 26, "Text", true));
             if (intro != null) head.Children.Add(Ui.At(Ui.T(intro, 13, "Soft"), 0, 4, 24, 0));
-            Children.Add(Ui.At(Ui.Line(null, head, Actions), 0, 0, 0, 20));
+            Children.Add(Ui.At(head, 0, 0, 0, 20));
             Children.Add(Body);
         }
 
